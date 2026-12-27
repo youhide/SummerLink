@@ -1,0 +1,46 @@
+#ifndef SUMMERLINK_HOST_H
+#define SUMMERLINK_HOST_H
+#include "session.h"
+
+typedef struct {
+    uint8_t configuration, interface_number, bulk_in, bulk_out;
+    uint16_t control_index, in_mps, out_mps;
+} sl_usb_device;
+/* A strict Full Speed FT232H profile. Raw USB descriptors, no I/O. */
+sl_result sl_usb_describe(const uint8_t *device,size_t device_len,
+                          const uint8_t *config,size_t config_len,sl_usb_device *);
+
+typedef enum {
+    SL_HOST_OFFLINE, SL_HOST_RESET, SL_HOST_ID, SL_HOST_VERSION,
+    SL_HOST_READ_ONLY, SL_HOST_APP, SL_HOST_FAULT
+} sl_host_state;
+enum { SL_HOST_OUT_MAX = 12 + SL_APP_WIRE };
+typedef struct {
+    sl_host_state state;
+    sl_usb_device usb;
+    sl_handshake handshake;
+    sl_stream stream;
+    sl_app_sender app;
+    uint64_t epoch, out_token, last_time, deadline;
+    uint8_t datatype, version[8];
+    uint8_t out[SL_HOST_OUT_MAX];
+    size_t out_len;
+    bool out_pending, awaiting_response;
+} sl_host;
+void sl_host_init(sl_host *);
+/* The caller has already enumerated a Full Speed device and obtained descriptors.
+   Starting/restarting requires physically quiesced transfers, not merely a reset flag. */
+sl_result sl_host_attach(sl_host *,const uint8_t *,size_t,const uint8_t *,size_t,uint64_t,uint32_t);
+sl_result sl_host_control_next(sl_host *,uint64_t epoch,uint64_t now,sl_hs_op *);
+sl_result sl_host_control_done(sl_host *,uint64_t epoch,uint64_t token,uint64_t now,bool,const uint8_t *,size_t);
+sl_result sl_host_next_out(sl_host *,uint64_t epoch,uint64_t now,uint32_t timeout,
+                           uint64_t *token,const uint8_t **data,size_t *len);
+sl_result sl_host_out_done(sl_host *,uint64_t epoch,uint64_t token,uint64_t now,bool,size_t actual);
+sl_result sl_host_in(sl_host *,uint64_t epoch,uint64_t now,const uint8_t *,size_t);
+sl_result sl_host_tick(sl_host *,uint64_t epoch,uint64_t now);
+/* Explicit local opt-in for a cooperating application; session identity must be
+   negotiated by the caller. Datatype is not globally allocated. */
+sl_result sl_host_arm_app(sl_host *,uint64_t session,uint8_t datatype);
+sl_result sl_host_queue_app(sl_host *,const uint8_t *,size_t);
+void sl_host_detach(sl_host *);
+#endif

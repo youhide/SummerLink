@@ -9,11 +9,15 @@ test:
 	$(BUILD)/test
 	$(CC) $(CFLAGS) -Isrc src/summerlink.c src/session.c tests/session_test.c -o $(BUILD)/session-test
 	$(BUILD)/session-test
+	$(CC) $(CFLAGS) -Isrc src/summerlink.c src/session.c src/host.c tests/host_test.c -o $(BUILD)/host-test
+	$(BUILD)/host-test
 sanitize:
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(SANITIZE) -Isrc src/summerlink.c tests/test.c -o $(BUILD)/sanitize
 	$(BUILD)/sanitize
 	$(CC) $(CFLAGS) $(SANITIZE) -Isrc src/summerlink.c src/session.c tests/session_test.c -o $(BUILD)/session-sanitize
 	$(BUILD)/session-sanitize
+	$(CC) $(CFLAGS) $(SANITIZE) -Isrc src/summerlink.c src/session.c src/host.c tests/host_test.c -o $(BUILD)/host-sanitize
+	$(BUILD)/host-sanitize
 clean:
-	rm -f $(BUILD)/test $(BUILD)/sanitize $(BUILD)/session-test $(BUILD)/session-sanitize
+	rm -f $(BUILD)/test $(BUILD)/sanitize $(BUILD)/session-test $(BUILD)/session-sanitize $(BUILD)/host-test $(BUILD)/host-sanitize

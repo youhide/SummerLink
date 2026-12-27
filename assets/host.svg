@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="365" viewBox="0 0 960 365" role="img" aria-label="USB host adapter gates and application envelope">
+<rect width="960" height="365" rx="22" fill="#111b2c"/>
+<g font-family="system-ui,sans-serif" fill="#e9efff">
+<text x="32" y="45" font-size="26" font-weight="bold">USB host adapter · Study 003</text>
+<text x="32" y="72" font-size="14" fill="#a7bad5">Strict gates before any cooperative application data. Linux fixtures only.</text>
+<g stroke="#64e1bd" stroke-width="2" fill="#20364a">
+<rect x="32" y="97" width="160" height="72" rx="10"/><rect x="216" y="97" width="160" height="72" rx="10"/><rect x="400" y="97" width="160" height="72" rx="10"/><rect x="584" y="97" width="160" height="72" rx="10"/><rect x="768" y="97" width="160" height="72" rx="10"/>
+<path d="M192 133h24m160 0h24m160 0h24m160 0h24" fill="none"/>
+</g>
+<g font-size="15" text-anchor="middle" font-weight="bold">
+<text x="112" y="124">Descriptors</text><text x="112" y="145" fill="#b7ccdc" font-size="12">VID/PID + endpoints</text>
+<text x="296" y="124">Reset</text><text x="296" y="145" fill="#b7ccdc" font-size="12">DTR / DSR + purge</text>
+<text x="480" y="124">Read-only probe</text><text x="480" y="145" fill="#b7ccdc" font-size="12">SCv2 + version</text>
+<text x="664" y="124">Local opt-in</text><text x="664" y="145" fill="#b7ccdc" font-size="12">Game session</text>
+<text x="848" y="124">App control</text><text x="848" y="145" fill="#b7ccdc" font-size="12">Matching ACK only</text>
+</g>
+<text x="32" y="199" fill="#f19a91" font-size="13">Fault / detach → poison stream, preserve uncertainty, reset and probe again. Old epochs are ignored.</text>
+<rect x="32" y="223" width="896" height="110" rx="12" fill="#263c50"/>
+<text x="53" y="249" font-size="15" font-weight="bold">Bounded SC64 envelope</text>
+<g font-size="13" font-weight="bold" text-anchor="middle" fill="#111b2c">
+<rect x="53" y="266" width="105" height="38" rx="5" fill="#64e1bd"/><text x="105" y="289">CMD U</text>
+<rect x="162" y="266" width="131" height="38" rx="5" fill="#86bdf0"/><text x="227" y="289">Datatype</text>
+<rect x="297" y="266" width="131" height="38" rx="5" fill="#86bdf0"/><text x="362" y="289">Length</text>
+<rect x="432" y="266" width="290" height="38" rx="5" fill="#ecd39c"/><text x="577" y="289">SLA1 control message · ≤82 B</text>
+<rect x="738" y="266" width="170" height="38" rx="5" fill="#64e1bd"/><text x="823" y="289">PKT U + app ACK</text>
+</g>
+</g>
+</svg>

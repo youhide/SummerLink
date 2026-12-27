@@ -1,0 +1,151 @@
+#include "host.h"
+#include <string.h>
+
+static uint16_t le16(const uint8_t *p) { return (uint16_t)(p[0]|((uint16_t)p[1]<<8)); }
+static bool full_speed_bulk(uint16_t n) { return n==8 || n==16 || n==32 || n==64; }
+sl_result sl_usb_describe(const uint8_t *d,size_t dn,const uint8_t *c,size_t cn,sl_usb_device *out) {
+    if (dn!=18 || d[0]!=18 || d[1]!=1 || le16(d+8)!=0x0403 || le16(d+10)!=0x6014 ||
+        !full_speed_bulk(d[7]) || !d[17] || cn<9 || c[0]!=9 || c[1]!=2 ||
+        le16(c+2)!=cn || c[4]!=1 || !c[5]) return SL_BAD;
+    sl_usb_device candidate={.configuration=c[5]};
+    /* FT232H is a single-interface bridge. Reject unproven alternatives rather
+       than selecting a possibly unrelated interface or alternate setting. */
+    bool seen=false; unsigned endpoints=0;
+    for(size_t pos=9;pos<cn;) {
+        const uint8_t *p=c+pos; size_t len=p[0];
+        if (cn-pos<2 || len<2 || len>cn-pos) return SL_BAD;
+        if (p[1]==4) {
+            if (len!=9 || seen || p[2]!=0 || p[3]!=0 || p[4]!=2 || p[5]!=0xff) return SL_BAD;
+            seen=true; candidate.interface_number=p[2]; candidate.control_index=(uint16_t)p[2]+1;
+        } else if (p[1]==5) {
+            if (len<7 || !seen || endpoints==2 || (p[2]&0x70) || !(p[2]&0x0f) ||
+                p[3]!=2 || !full_speed_bulk(le16(p+4))) return SL_BAD;
+            if (p[2]&0x80) {
+                if (candidate.bulk_in) return SL_BAD;
+                candidate.bulk_in=p[2]; candidate.in_mps=le16(p+4);
+            } else {
+                if (candidate.bulk_out) return SL_BAD;
+                candidate.bulk_out=p[2]; candidate.out_mps=le16(p+4);
+            }
+            ++endpoints;
+        } else if (p[1]==1 || p[1]==2) return SL_BAD;
+        pos+=len;
+    }
+    if (!seen || endpoints!=2 || !candidate.bulk_in || !candidate.bulk_out) return SL_BAD;
+    *out=candidate; return SL_OK;
+}
+
+static sl_result fault(sl_host *h) {
+    sl_timeout(&h->stream); sl_hs_disconnect(&h->handshake); sl_app_disconnect(&h->app);
+    h->out_pending=h->awaiting_response=false; h->state=SL_HOST_FAULT; return SL_BAD;
+}
+static sl_result active_epoch(sl_host *h,uint64_t epoch) {
+    return h->epoch==epoch && h->state!=SL_HOST_OFFLINE && h->state!=SL_HOST_FAULT ? SL_OK:SL_STALE;
+}
+sl_result sl_host_tick(sl_host *h,uint64_t epoch,uint64_t now) {
+    if (active_epoch(h,epoch)!=SL_OK) return SL_STALE;
+    if (now<h->last_time) return fault(h);
+    h->last_time=now;
+    if (h->state==SL_HOST_RESET && now>=h->handshake.deadline) return fault(h);
+    if ((h->out_pending || h->awaiting_response) && now>=h->deadline) return fault(h);
+    return SL_OK;
+}
+void sl_host_init(sl_host *h) {
+    memset(h,0,sizeof *h); sl_hs_init(&h->handshake); sl_timeout(&h->stream);
+}
+sl_result sl_host_attach(sl_host *h,const uint8_t *d,size_t dn,const uint8_t *c,size_t cn,uint64_t now,uint32_t timeout) {
+    if (h->state!=SL_HOST_OFFLINE && h->state!=SL_HOST_FAULT) return SL_BAD;
+    if (h->epoch==UINT64_MAX || sl_usb_describe(d,dn,c,cn,&h->usb)!=SL_OK) return SL_BAD;
+    if (sl_hs_start(&h->handshake,h->usb.control_index,now,timeout)!=SL_OK) return SL_BAD;
+    ++h->epoch; h->last_time=now; h->state=SL_HOST_RESET;
+    h->out_pending=h->awaiting_response=false;
+    memset(h->version,0,sizeof h->version);
+    sl_timeout(&h->stream); return SL_OK;
+}
+sl_result sl_host_control_next(sl_host *h,uint64_t epoch,uint64_t now,sl_hs_op *op) {
+    sl_result r=sl_host_tick(h,epoch,now);
+    if(r!=SL_OK) return r;
+    if(h->state!=SL_HOST_RESET) return SL_WAIT;
+    r=sl_hs_next(&h->handshake,now,op);
+    return r==SL_BAD?fault(h):r;
+}
+sl_result sl_host_control_done(sl_host *h,uint64_t epoch,uint64_t token,uint64_t now,bool ok,const uint8_t *p,size_t n) {
+    if(active_epoch(h,epoch)!=SL_OK || h->state!=SL_HOST_RESET ||
+       !h->handshake.outstanding || token!=h->handshake.token) return SL_STALE;
+    sl_result r=sl_host_tick(h,epoch,now); if(r!=SL_OK) return r;
+    r=sl_hs_complete(&h->handshake,token,now,ok,p,n);
+    if(r==SL_BAD) return fault(h);
+    if(h->handshake.state==SL_HS_READY) {
+        if(sl_hs_enable_stream(&h->handshake,&h->stream)!=SL_OK) return fault(h);
+        h->state=SL_HOST_ID;
+    }
+    return r;
+}
+static void be32(uint8_t *p,uint32_t x) {
+    p[0]=(uint8_t)(x>>24); p[1]=(uint8_t)(x>>16); p[2]=(uint8_t)(x>>8); p[3]=(uint8_t)x;
+}
+sl_result sl_host_next_out(sl_host *h,uint64_t epoch,uint64_t now,uint32_t timeout,uint64_t *token,const uint8_t **data,size_t *len) {
+    sl_result r=sl_host_tick(h,epoch,now); if(r!=SL_OK) return r;
+    if(h->out_pending || h->awaiting_response || h->state==SL_HOST_RESET || h->state==SL_HOST_READ_ONLY) return SL_WAIT;
+    if(!timeout || UINT64_MAX-now<timeout || h->out_token==UINT64_MAX) return fault(h);
+    if(h->state==SL_HOST_ID || h->state==SL_HOST_VERSION) {
+        r=sl_query(&h->stream,h->state==SL_HOST_ID?'v':'V',h->out);
+        if(r!=SL_OK) return fault(h);
+        h->out_len=12;
+    } else if(h->state==SL_HOST_APP) {
+        if(h->app.status==SL_APP_IDLE) return SL_WAIT;
+        const uint8_t *p; size_t n;
+        /* Only first dispatch: SC64 USB_WRITE has no correlated completion,
+           so a missing ACK or DATA_FLUSHED never triggers a blind retry. */
+        if(h->app.tries) return fault(h);
+        r=sl_app_send_due(&h->app,now,timeout,&p,&n);
+        if(r!=SL_OK) return fault(h);
+        memcpy(h->out,"CMDU",4); be32(h->out+4,h->datatype); be32(h->out+8,(uint32_t)n);
+        memcpy(h->out+12,p,n); h->out_len=12+n;
+    } else return SL_WAIT;
+    h->deadline=now+timeout; h->out_pending=h->awaiting_response=true;
+    *token=++h->out_token; *data=h->out; *len=h->out_len;
+    return SL_OK;
+}
+sl_result sl_host_out_done(sl_host *h,uint64_t epoch,uint64_t token,uint64_t now,bool ok,size_t actual) {
+    if(active_epoch(h,epoch)!=SL_OK || !h->out_pending || h->out_token!=token) return SL_STALE;
+    sl_result r=sl_host_tick(h,epoch,now); if(r!=SL_OK) return r;
+    if(!ok || actual!=h->out_len) return fault(h);
+    h->out_pending=false; return SL_OK;
+}
+static bool frame(void *ctx,sl_kind k,uint8_t id,const uint8_t *p,size_t n) {
+    sl_host *h=ctx;
+    if(k==SL_ERR) return false;
+    if(k==SL_CMP) {
+        if(!h->awaiting_response) return false;
+        if(h->state==SL_HOST_ID && id=='v') h->state=SL_HOST_VERSION;
+        else if(h->state==SL_HOST_VERSION && id=='V') {
+            memcpy(h->version,p,8); h->state=SL_HOST_READ_ONLY;
+        } else return false;
+        h->awaiting_response=false; return true;
+    }
+    if(id=='G') return false; /* Uncorrelated discard: fail closed. */
+    if(id!='U' || h->state!=SL_HOST_APP || p[0]!=h->datatype) return true;
+    if(n<4) return false;
+    sl_result r=sl_app_ack(&h->app,p+4,n-4);
+    if(r==SL_STALE) return true;
+    if(r!=SL_OK || !h->awaiting_response) return false;
+    h->awaiting_response=false; return true;
+}
+sl_result sl_host_in(sl_host *h,uint64_t epoch,uint64_t now,const uint8_t *p,size_t n) {
+    sl_result r=sl_host_tick(h,epoch,now); if(r!=SL_OK) return r;
+    if(h->state==SL_HOST_RESET) return SL_WAIT;
+    r=sl_ftdi_in(&h->stream,p,n,h->usb.in_mps,frame,h);
+    return r==SL_OK?SL_OK:fault(h);
+}
+sl_result sl_host_arm_app(sl_host *h,uint64_t session,uint8_t datatype) {
+    if(h->state!=SL_HOST_READ_ONLY || h->out_pending || h->awaiting_response ||
+       !session || session==h->app.session) return SL_BAD;
+    sl_app_sender_init(&h->app,session); h->datatype=datatype; h->state=SL_HOST_APP; return SL_OK;
+}
+sl_result sl_host_queue_app(sl_host *h,const uint8_t *p,size_t n) {
+    if(h->state!=SL_HOST_APP) return SL_BAD;
+    if(h->out_pending || h->awaiting_response) return SL_WAIT;
+    return sl_app_begin(&h->app,p,n);
+}
+void sl_host_detach(sl_host *h) { (void)fault(h); h->state=SL_HOST_OFFLINE; }

@@ -30,6 +30,14 @@ The USB reset controller now models the vendor-specific DTR/DSR sequence and ign
 
 [Study 002: reset discipline and reliable delivery](docs/002-session.md)
 
+## Study 003: gated host adapter
+
+![Descriptor and cartridge envelope gates](assets/host.svg)
+
+The descriptor gate selects the FTDI endpoints and packet sizes, the reset controller drives the read-only identity/version probes, and an explicit local opt-in enables the bounded cooperating-game application envelope. All 1,024 mocked maximum-size messages reached the receiving application exactly once; malformed descriptors, stale callbacks and uncertain transfers stopped safely. No actual USB hardware has been accessed.
+
+[Study 003: descriptor gate and cartridge envelope](docs/003-host-adapter.md)
+
 ## Run locally
 
 Linux, a C11 compiler and Make; no dependencies, tools from vendors, or physical hardware required.
@@ -41,8 +49,8 @@ make sanitize
 
 ## Direction
 
-1. Implement descriptor enumeration and the tested FTDI reset plan in an ESP32-S3 USB-host adapter; validate safe read-only queries.
-2. Connect the tested application envelope to the SC64 data path and a cooperating original homebrew program.
+1. Bind the tested portable host adapter to official ESP-IDF USB Host and compile it for ESP32-S3; validate safe read-only queries on hardware later.
+2. Implement the cooperating original N64 homebrew endpoint and validate the application envelope end to end.
 3. Measure real end-to-end USB and Wi-Fi jitter; implement adaptive delay and authenticated sessions before Internet play.
 4. Evaluate game-specific integration, RetroAchievements and cloud saves independently.
 
