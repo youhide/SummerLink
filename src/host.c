@@ -129,7 +129,7 @@ static bool frame(void *ctx,sl_kind k,uint8_t id,const uint8_t *p,size_t n) {
     if(h->state==SL_HOST_READ_ONLY && h->game_prepared && p[0]==h->datatype && n>=8 && !memcmp(p+4,"SL01",4)) {
         sl_input_packet packet;
         if(sl_decode_inputs(h->prepared_session,h->local_player,p+4,n-4,&packet)==SL_OK &&
-            packet.first==0 && packet.count==1) {
+            packet.first==0) {
             h->game_ready=true;
             if(!h->input_pending) {memcpy(h->input_packet,p+4,n-4);h->input_length=n-4;h->input_pending=true;}
         }

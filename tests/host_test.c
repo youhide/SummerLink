@@ -164,6 +164,18 @@ static void host(void) {
     assert(sl_host_next_out(&h,h.epoch,now,50,&token,&wire,&n)==SL_OK);
     assert(sl_host_in(&h,h.epoch,now,(uint8_t[]){0x20},1)==SL_BAD);
     assert(h.state==SL_HOST_FAULT);
+    /* Delayed-input games may announce an initial multi-frame window.
+       Frame zero must still be present, and only the configured session/player arms. */
+    reset(&h,&now);probes(&h,&now);
+    assert(sl_host_prepare_game(&h,46,2,0)==SL_OK);
+    uint8_t initial[SL_UDP_MAX];sl_input initial_inputs[3]={{1,2,3},{4,5,6},{7,8,9}};
+    size_t initial_len=sl_encode(initial,46,0,0,initial_inputs,3);
+    uint8_t game_packet[12+SL_UDP_MAX]={'P','K','T','U',0,0,0,(uint8_t)(4+initial_len),2,0,0,(uint8_t)initial_len};
+    memcpy(game_packet+12,initial,initial_len);input(&h,now,game_packet,12+initial_len);
+    assert(sl_host_game_ready(&h) && sl_host_arm_game(&h,46,2,0)==SL_OK);
+    uint8_t forwarded[SL_UDP_MAX];size_t forwarded_len;
+    assert(sl_host_take_input(&h,forwarded,&forwarded_len)==SL_OK &&
+           forwarded_len==initial_len && !memcmp(forwarded,initial,initial_len));
     printf("Successful read-only probe commands: %u; application messages: %u; mock FTDI packets: %u; stale host callbacks: %u\n",probe_commands,app_messages,ft_packets,stale_events);
     puts("Discard, short OUT, timeout and disconnect blocked without replay");
 }

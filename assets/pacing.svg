@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="310" viewBox="0 0 960 310" role="img" aria-label="SummerLink independent pacing and bounded lookahead">
+<rect width="960" height="310" rx="22" fill="#111b2c"/>
+<g font-family="system-ui,sans-serif" fill="#e9efff">
+<text x="32" y="43" font-size="26" font-weight="bold">Capture ahead. Confirm before advancing.</text>
+<text x="32" y="71" font-size="14" fill="#a7bad5">Independent input and game clocks; no speculative simulation on original hardware.</text>
+<g font-size="14" text-anchor="middle" font-weight="bold">
+<text x="110" y="119">Local capture</text><text x="110" y="171">Peer input</text><text x="110" y="223">Simulation</text>
+</g>
+<g stroke="#64e1bd" stroke-width="1.5" fill="#244355">
+<rect x="204" y="94" width="70" height="39" rx="6"/><rect x="281" y="94" width="70" height="39" rx="6"/><rect x="358" y="94" width="70" height="39" rx="6"/><rect x="435" y="94" width="70" height="39" rx="6"/><rect x="512" y="94" width="70" height="39" rx="6"/>
+<rect x="204" y="146" width="70" height="39" rx="6"/><rect x="281" y="146" width="70" height="39" rx="6"/><rect x="358" y="146" width="70" height="39" rx="6"/>
+<rect x="204" y="198" width="70" height="39" rx="6"/><rect x="281" y="198" width="70" height="39" rx="6"/><rect x="358" y="198" width="70" height="39" rx="6"/>
+</g>
+<g font-size="15" text-anchor="middle">
+<text x="239" y="119">N</text><text x="316" y="119">N+1</text><text x="393" y="119">N+2</text><text x="470" y="119">N+3</text><text x="547" y="119">N+4</text>
+<text x="239" y="171">N</text><text x="316" y="171">N+1</text><text x="393" y="171">N+2</text>
+<text x="239" y="223">✓ N</text><text x="316" y="223">✓ N+1</text><text x="393" y="223">✓ N+2</text>
+</g>
+<rect x="435" y="146" width="70" height="39" rx="6" stroke="#eebd8a" stroke-dasharray="5 4" fill="#263c50"/>
+<rect x="435" y="198" width="70" height="39" rx="6" stroke="#eebd8a" fill="#263c50"/>
+<text x="470" y="171" fill="#eebd8a" text-anchor="middle" font-size="13">missing</text><text x="470" y="223" fill="#eebd8a" text-anchor="middle" font-size="13">WAIT</text>
+<rect x="624" y="94" width="304" height="143" rx="12" fill="#263c50"/>
+<text x="646" y="122" font-size="15" font-weight="bold">N64 cooperative service</text>
+<text x="646" y="148" font-size="13">• Bounded SC64 word operations</text><text x="646" y="171" font-size="13">• ACK before newer unsent input</text><text x="646" y="194" font-size="13">• Nonblocking display acquisition</text><text x="646" y="217" font-size="13">• 8-frame maximum outstanding</text>
+<text x="32" y="278" font-size="13" fill="#b7ccdc">Two-frame local lookahead by default · delayed samples never overwrite captured input · hardware timing untested</text>
+</g>
+</svg>

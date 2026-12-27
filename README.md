@@ -22,7 +22,7 @@
 | Reliable application control and retry handling | Linux verified |
 | Descriptor-gated USB host adapter | Linux verified |
 | ESP32-S3 USB + trusted-LAN UDP firmware | Official ESP-IDF cross-build verified; hardware pending |
-| Cooperating N64 game integration | Portable endpoint verified; both original demo ROM builds verified offline |
+| Cooperating N64 game integration | Paced sampling, bounded SC64 service and both original demo cross-builds verified offline |
 | Internet matchmaking, RetroAchievements, cloud saves | Planned |
 
 ## Developer setup
@@ -39,8 +39,11 @@ make sanitize
 - [USB host adapter and cartridge envelope](docs/usb-host.md)
 - [ESP32-S3 firmware setup and troubleshooting](docs/firmware.md)
 - [Cooperative game integration and original N64 demo](docs/cooperative-game.md)
+- [Delayed input pacing and cartridge I/O](docs/game-pacing.md)
 
 ![Trusted-LAN multiplayer path](assets/lan.svg)
+
+![Delayed input pacing](assets/pacing.svg)
 
 ![USB host adapter readiness gates](assets/host.svg)
 

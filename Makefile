@@ -15,6 +15,10 @@ test:
 	$(BUILD)/game-test
 	$(CC) $(CFLAGS) -Isrc src/summerlink.c src/lan.c tests/lan_test.c -o $(BUILD)/lan-test
 	$(BUILD)/lan-test
+	$(CC) $(CFLAGS) -Isrc src/summerlink.c src/session.c src/cart.c tests/cart_test.c -o $(BUILD)/cart-test
+	$(BUILD)/cart-test
+	$(CC) $(CFLAGS) -Isrc src/summerlink.c src/session.c src/game.c src/lan.c src/pacing.c tests/pacing_test.c -o $(BUILD)/pacing-test
+	$(BUILD)/pacing-test
 sanitize:
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(SANITIZE) -Isrc src/summerlink.c tests/test.c -o $(BUILD)/sanitize
@@ -27,5 +31,9 @@ sanitize:
 	$(BUILD)/game-sanitize
 	$(CC) $(CFLAGS) $(SANITIZE) -Isrc src/summerlink.c src/lan.c tests/lan_test.c -o $(BUILD)/lan-sanitize
 	$(BUILD)/lan-sanitize
+	$(CC) $(CFLAGS) $(SANITIZE) -Isrc src/summerlink.c src/session.c src/cart.c tests/cart_test.c -o $(BUILD)/cart-sanitize
+	$(BUILD)/cart-sanitize
+	$(CC) $(CFLAGS) $(SANITIZE) -Isrc src/summerlink.c src/session.c src/game.c src/lan.c src/pacing.c tests/pacing_test.c -o $(BUILD)/pacing-sanitize
+	$(BUILD)/pacing-sanitize
 clean:
-	rm -f $(BUILD)/test $(BUILD)/sanitize $(BUILD)/session-test $(BUILD)/session-sanitize $(BUILD)/host-test $(BUILD)/host-sanitize $(BUILD)/game-test $(BUILD)/game-sanitize $(BUILD)/lan-test $(BUILD)/lan-sanitize
+	rm -f $(BUILD)/test $(BUILD)/sanitize $(BUILD)/session-test $(BUILD)/session-sanitize $(BUILD)/host-test $(BUILD)/host-sanitize $(BUILD)/game-test $(BUILD)/game-sanitize $(BUILD)/lan-test $(BUILD)/lan-sanitize $(BUILD)/cart-test $(BUILD)/cart-sanitize $(BUILD)/pacing-test $(BUILD)/pacing-sanitize

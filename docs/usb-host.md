@@ -50,7 +50,7 @@ Linux GCC 14.2.0 with C11 warnings-as-errors, ASan and UBSan; all portable test 
 
 ```
 Malformed/truncated descriptor cases rejected: 75
-Successful read-only probe commands: 8; application messages: 1024; mock FTDI packets: 5132; stale host callbacks: 51
+Successful read-only probe commands: 10; application messages: 1024; mock FTDI packets: 5136; stale host callbacks: 58
 Discard, short OUT, timeout and disconnect blocked without replay
 PASS
 ```

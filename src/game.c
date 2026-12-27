@@ -13,6 +13,21 @@ sl_result sl_game_capture(sl_game *g,sl_input input) {
     if(r!=SL_OK) { g->failed=true; return SL_BAD; }
     g->history[frame%SL_WINDOW]=input; g->captured=frame; g->has_input=true; return SL_OK;
 }
+sl_result sl_game_capture_next(sl_game *g,sl_input input) {
+    if(g->failed || g->lockstep.failed || g->lockstep.next==UINT32_MAX ||
+       (g->has_input && g->captured==UINT32_MAX-1)) return SL_BAD;
+    uint32_t frame=g->has_input?g->captured+1:g->lockstep.next;
+    sl_result r=sl_put(&g->lockstep,g->player,frame,input);
+    if(r!=SL_OK) return r;
+    g->history[frame%SL_WINDOW]=input;g->captured=frame;g->has_input=true;
+    return SL_OK;
+}
+sl_result sl_game_tick_delayed(sl_game *g,unsigned delay,sl_input out[2]) {
+    if(g->failed || g->lockstep.failed || g->lockstep.next==UINT32_MAX || delay>=SL_WINDOW) return SL_BAD;
+    if(!g->has_input || g->captured<g->lockstep.next || g->captured-g->lockstep.next<delay)
+        return SL_WAIT;
+    return sl_take(&g->lockstep,out);
+}
 size_t sl_game_inputs(const sl_game *g,uint8_t out[SL_UDP_MAX]) {
     if(g->failed || g->lockstep.failed || !g->has_input) return 0;
     uint32_t count=g->captured<SL_WINDOW-1?g->captured+1:SL_WINDOW;

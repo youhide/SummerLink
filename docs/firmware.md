@@ -38,7 +38,7 @@ Intended for two original cooperative demo endpoints on an isolated WPA2 LAN. Th
 | Local player | 0 | 1 |
 | Session ID | Fresh agreed nonzero hex value | Same value |
 
-Build the original N64 demo independently with the matching player and session values. The firmware can prepare a game session after the read-only SCv2 and firmware-version probe, but it **cannot transmit application data until a matching frame-zero packet is received from the local cooperative game**. A wrong session/player or unrelated local data cannot trigger arming. This presence check is a protocol gate, not proof of game binary identity.
+Build the original N64 demo independently with the matching player and session values. The firmware can prepare a game session after the read-only SCv2 and firmware-version probe, but it **cannot transmit application data until a matching input window beginning at frame zero is received from the local cooperative game**. A wrong session/player or unrelated local data cannot trigger arming. This presence check is a protocol gate, not proof of game binary identity.
 
 The station attempts connection once. A configured peer may start later; temporary UDP backpressure, unreachable peer or dropped input is handled as packet loss. The bridge aborts on Wi-Fi disconnect, conflicting valid-frame input, or 15 seconds without new remote input progress after arming. It does not rearm or replay an uncertain session automatically. Restart and explicitly choose a fresh game/bridge session after reconciliation.
 
@@ -56,7 +56,7 @@ On disconnect or protocol fault, no new commands are sent. The driver closes the
 
 ## Build verification
 
-The enabled LAN firmware compiled and linked successfully on Linux using the pinned ESP-IDF v5.4.2 source commit `f5c3654a1c2d2a01f7f67def7a0dc48e691f63c0`, its official Xtensa GCC 14.2.0 toolchain (`esp-14.2.0_20241119`, SDK archive SHA-256 verified) and the pinned SDK Wi-Fi/PHY/coexistence components. Both enabled player configurations compiled separately to 810,896-byte app binaries with a 1 MiB application partition. The default disabled USB/LAN firmware also compiled (204,944 bytes). Build-only placeholder network settings were used; no actual Wi-Fi credentials were accessed. No device was flashed or connected, and no binary is published. Debug ROM ELF symbols were not installed in this minimal build; the resulting GDB-init warning did not affect compilation/linking.
+The enabled LAN firmware compiled and linked successfully on Linux using the pinned ESP-IDF v5.4.2 source commit `f5c3654a1c2d2a01f7f67def7a0dc48e691f63c0`, its official Xtensa GCC 14.2.0 toolchain (`esp-14.2.0_20241119`, SDK archive SHA-256 verified) and the pinned SDK Wi-Fi/PHY/coexistence components. Both enabled player configurations compiled separately to 810,880-byte app binaries with a 1 MiB application partition. The default disabled USB/LAN firmware also compiled (204,944 bytes). Build-only placeholder network settings were used; no actual Wi-Fi credentials were accessed. No device was flashed or connected, and no binary is published. Debug ROM ELF symbols were not installed in this minimal build; the resulting GDB-init warning did not affect compilation/linking.
 
 ## Troubleshooting
 
