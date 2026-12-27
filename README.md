@@ -6,6 +6,18 @@
 
 > Under development. The transport and cooperative multiplayer logic are tested on Linux; the ESP32-S3 LAN firmware and both original N64 demo player builds cross-compile with official toolchains. No physical SummerCart64, ESP32 or Nintendo 64 has been connected or programmed. Retail games need explicit, game-specific integration; universal online compatibility is not claimed.
 
+## Start here
+
+| I want to… | Guide |
+|---|---|
+| Build, install and perform the first supervised test | [Installation and first run](docs/getting-started.md) |
+| Run the offline validation without hardware | [Linux preflight](docs/readiness.md) |
+| Check USB host role and board power safety | [Hardware review](docs/hardware.md) |
+| Print the optional prototype enclosure | [Enclosure files](hardware/enclosure/README.md) — physical fit not verified |
+| Diagnose build, setup or game problems | [Troubleshooting](docs/troubleshooting.md) |
+
+Start with the disabled firmware, then a reviewed read-only cartridge probe, then Direct LAN. Regional mode is optional. All physical tests remain pending.
+
 ## Product direction
 
 - **Original hardware:** a removable ESP32-S3 bridge through the existing SummerCart64 USB interface.

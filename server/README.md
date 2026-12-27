@@ -69,7 +69,7 @@ The same executable now provides a separate `region` mode with pre-enrolled two-
 
 ## Private LAN regional listener
 
-The default regional service remains loopback-only. The separate, opt-in `region-lan` command verifies an assigned private IPv4 address and directly connected route, then accepts only authenticated same-subnet room traffic, with no catalog registration or discovery replies. See [private-network setup and limits](private-lan.md). No listener is deployed by this project.
+The default regional service remains loopback-only. The separate, opt-in `region-lan` command verifies an assigned private IPv4 address and directly connected route, then accepts only authenticated same-subnet room traffic, with no catalog registration or discovery replies. See [private-network setup and limits](private-lan.md) and the [supervised regional first run](../docs/regional-first-run.md). No listener is deployed by this project.
 
 ## Local room creation and join
 

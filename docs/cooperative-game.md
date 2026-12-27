@@ -36,8 +36,8 @@ Authenticated control packets: 4; forged datagrams rejected: 16; replays rejecte
 PASS
 ```
 
-All ten portable transport, session, host, cooperative-game, LAN relay, cartridge-service, pacing, provisioning, authentication and progress-retention test suites pass under GCC 14.2.0 and ASan/UBSan. The deterministic loopback test is not a measurement of Wi-Fi or N64 timing, and the ESP32-S3 LAN-enabled cross-build is not a physical test. The default firmware disables the USB and LAN paths.
+All eleven portable transport, session, host, cooperative-game, LAN relay, cartridge-service, pacing, provisioning, authentication, regional codec and progress-retention test suites pass under GCC 14.2.0 and ASan/UBSan. The deterministic loopback test is not a measurement of Wi-Fi or N64 timing, and the ESP32-S3 LAN-enabled cross-build is not a physical test. The default firmware disables the USB and LAN paths.
 
 The LAN coalescer also verifies 4,096 merged input windows and suppresses 4,096 duplicate windows, with eight fixed cache slots. Reordered data, gap fill, wrong sessions/players, truncation, conflicting inputs and idle expiry are covered.
 
-See [readiness and preflight](readiness.md) for the matching-protocol build gate. The obsolete SL01 input format and SLN2 network wrapper are rejected; the current demo and bridge use SL02/SLN3.
+See [readiness and preflight](readiness.md) for the matching-protocol build gate and [installation](getting-started.md#5-prepare-the-first-original-homebrew-game) for the staged homebrew preparation and physical connection gates. The obsolete SL01 input format and SLN2 network wrapper are rejected; the current demo and bridge use SL02/SLN3.

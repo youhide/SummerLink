@@ -2,6 +2,8 @@
 
 SummerLink uses the official Espressif USB Host and Wi-Fi station APIs. The firmware now contains the complete first trusted-LAN routing path from a cooperating game through SummerCart64, ESP32-S3 and UDP to the other bridge. This path has been cross-built offline. It has not been executed on physical hardware.
 
+For the staged source-build, ESP32 flashing and supervised first-run procedure, start with [installation and first run](getting-started.md).
+
 ## Build (offline)
 
 Install the official [ESP-IDF v5.4.2](https://github.com/espressif/esp-idf/tree/v5.4.2) tools and activate its environment as described in Espressif's documentation. From the repository:

@@ -18,6 +18,8 @@ The upstream SC64 FT232H EEPROM advertises a bus-powered device with 500 mA maxi
 
 A useful reference is Espressif's own ESP32-S3-USB-OTG development board, which explicitly includes host/device data routing and a current-limited host-power path. Generic dual-USB-C dev boards may differ. No board-specific pinout, soldering plan or physical power connection is approved by this document. Review the actual board first.
 
+The optional [parametric prototype enclosure](../hardware/enclosure/README.md) is a mechanical artifact, not a verified fit or board power approval.
+
 ## Primary references
 
 - [Espressif ESP32-S3 USB OTG development board](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-usb-otg/user_guide.html) — example host/device routing and current limiting.

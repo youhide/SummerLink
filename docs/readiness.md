@@ -41,6 +41,8 @@ The independent [community directory](../server/README.md) can also be built and
 
 ## Physical prerequisites (not yet verified)
 
+Use the staged [installation and first-run guide](getting-started.md) only after the applicable gates below have been reviewed.
+
 - [ ] Verify the exact development board schematic, independent UART0 and native OTG data paths, USB-C role/CC circuitry, current-limited host VBUS and reverse-current isolation. See [hardware requirements](hardware.md).
 - [ ] Verify the actual FT232H descriptors and Full Speed fallback with a reviewed host-power path. Confirm the read-only identity/version probe and reset sequence before any application transfer.
 - [ ] Verify the exclusive SC64 BRAM/register assumptions on cooperating homebrew and measure actual USB, Wi-Fi and game pacing. A cross-build or mock result is not hardware timing evidence.
