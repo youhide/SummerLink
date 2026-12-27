@@ -13,7 +13,7 @@ A future official catalog could list independent operators without becoming a ma
 
 ## Local directory
 
-This is a runnable Linux implementation of the directory's registration and lease logic, **not a public matchmaking service**. It uses IPv4 loopback only; the executable rejects non-loopback addresses. The directory maintains at most 16 pre-enrolled operator identities with unique 256-bit keys and configured regions. A node's observed UDP endpoint appears only after answering a fresh, source-bound challenge. A heartbeat renews a 30-second lease; an expired node disappears. A duplicate response can recover an acknowledgement but never renews a lease. A new source waits for an existing lease to expire. After catalog restart, all previous leases and pending challenges disappear.
+This is a runnable Linux implementation of the directory's registration and lease logic, **not a public matchmaking service**. It uses IPv4 loopback only; the executable rejects non-loopback addresses. The directory maintains at most 16 pre-enrolled operator identities with unique 256-bit keys and configured regions. A node's observed UDP endpoint appears only after answering a fresh, source-bound challenge. The actual regional service performs this registration from the same bound socket that handles rooms, rather than running a separate heartbeat client. A heartbeat renews a 30-second lease; an expired node disappears. A duplicate response can recover an acknowledgement but never renews a lease. A new source waits for an existing lease to expire. After catalog restart, all previous leases and pending challenges disappear.
 
 The region is operator configuration, not authenticated geography. Health is only a recent authenticated round trip to the directory, not proof of serving matches, available bandwidth or player count. No node supplies player counts, load, advertised URL or arbitrary destination. The catalog makes no outgoing probes. Catalog listing is intentionally local and unauthenticated.
 
@@ -41,18 +41,27 @@ openssl rand -hex 32 > south.local
 { printf 'north europe-west '; cat north.local
   printf 'south america-south '; cat south.local
 } > catalog.local
+for label in north south; do
+  session="$(openssl rand -hex 8)"
+  k0="$(openssl rand -hex 32)"
+  k1="$(openssl rand -hex 32)"
+  printf 'room-a %s %s %s\n' "$session" "$k0" "$k1" > "$label-rooms.local"
+done
+unset session k0 k1
 ```
 
 Build from the repository with `cargo build --locked` in `server/`. Run the resulting binary in separate terminals (replace the path to the binary as needed):
 
 ```sh
 summerlink-directory catalog 127.0.0.1:46000 "$HOME/.summerlink-local/catalog.local"
-summerlink-directory node 127.0.0.1:46000 north "$HOME/.summerlink-local/north.local"
-summerlink-directory node 127.0.0.1:46000 south "$HOME/.summerlink-local/south.local"
+summerlink-directory region 127.0.0.1:46001 "$HOME/.summerlink-local/north-rooms.local" 127.0.0.1:46000 north "$HOME/.summerlink-local/north.local"
+summerlink-directory region 127.0.0.1:46002 "$HOME/.summerlink-local/south-rooms.local" 127.0.0.1:46000 south "$HOME/.summerlink-local/south.local"
 summerlink-directory list 127.0.0.1:46000
+summerlink-directory select 127.0.0.1:46000
+summerlink-directory probe 127.0.0.1:46001
 ```
 
-The last command lists only responding nodes, their configured regions, observed local endpoints and remaining lease time in milliseconds. Stop a node to see the lease expire. Catalog config contains one `id region key` record per line. Key files must be regular files without group or other access; keep them out of source control. Neither program logs keys. The node renews periodically and tolerates ordinary dropped challenge/ack messages with bounded retries.
+The list command shows unexpired node leases, configured regions, observed service endpoints and remaining lease time in milliseconds. The select command measures the responding services and sorts by observed RTT (microseconds); stale/unresponsive entries are excluded. Probe accepts a directly configured endpoint without requiring the catalog. See [discovery protocol and limits](discovery.md). Stop a node to see the lease expire. Catalog config contains one `id region key` record per line. Key files must be regular files without group or other access; keep them out of source control. Neither program logs keys. The service renews periodically from its actual bound endpoint and tolerates ordinary dropped challenge/ack messages with bounded retries. The previous standalone heartbeat command is no longer exposed.
 
 ## Regional rooms and relay
 

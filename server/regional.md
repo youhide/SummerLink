@@ -1,6 +1,6 @@
 # Regional rooms and restricted relay
 
-The regional node is independent of the directory. It handles two authenticated room participants, discovers their observed UDP endpoints and optionally forwards bounded game datagrams. A peer can use the returned endpoint for direct communication in a future connectivity client. This is a local service milestone, **not automatic public matchmaking, NAT traversal or Internet play**.
+The regional node operates independently of the directory. Optional [catalog registration](discovery.md) uses the same bound socket and never blocks room traffic. It handles two authenticated room participants, discovers their observed UDP endpoints and optionally forwards bounded game datagrams. A peer can use the returned endpoint for direct communication in a future connectivity client. This is a local service milestone, **not automatic public matchmaking, NAT traversal or Internet play**.
 
 ```text
               optional directory (catalog only)
@@ -52,7 +52,7 @@ Run the built binary (with its actual path):
 summerlink-directory region 127.0.0.1:46001 "$HOME/.summerlink-local/rooms.local"
 ```
 
-A room becomes unavailable after its absolute deadline. Local packet-level clients are exercised by the tests, not a public firmware setup screen.
+A room becomes unavailable after its absolute deadline. Local packet-level clients are exercised by the tests, not a public firmware setup screen. A directly configured service works without the directory.
 
 ## SLR1 wire format
 

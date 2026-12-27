@@ -24,7 +24,7 @@
 | Descriptor-gated USB host adapter | Linux verified |
 | ESP32-S3 USB + authenticated LAN UDP firmware | Runtime setup, HMAC/replay gate and official ESP-IDF cross-build; hardware pending |
 | Cooperating N64 game integration | Paced sampling, bounded SC64 service and both original demo cross-builds verified offline |
-| Community node directory | Local Rust registration/heartbeat prototype, authenticated leases tested on UDP loopback |
+| Community node directory | Local Rust authenticated leases on actual regional sockets, client discovery and measured UDP RTT |
 | Regional rooms and relay | Local Rust two-peer admission, discovery and restricted SLN3 forwarding tested over UDP |
 | Internet matchmaking, public NAT traversal, RetroAchievements, cloud saves | Planned |
 

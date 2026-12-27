@@ -105,7 +105,7 @@ impl Directory {
         bytes: &[u8],
         mut random: impl FnMut() -> Option<[u8; 16]>,
     ) -> Option<String> {
-        if bytes.len() > MAX_PACKET || !source.ip().is_loopback() {
+        if bytes.len() > MAX_PACKET || !discovery::local_endpoint(source) {
             return None;
         }
         let packet = std::str::from_utf8(bytes).ok()?;
@@ -118,6 +118,14 @@ impl Directory {
         }
         let kind = fields.next()?;
         let id = fields.next()?;
+        if self.nodes.iter().any(|(other, n)| {
+            other != id
+                && n.lease
+                    .as_ref()
+                    .is_some_and(|l| now < l.deadline && l.source == source)
+        }) {
+            return None;
+        }
         let n = self.nodes.get_mut(id)?;
         let body = verify(packet, &n.key)?;
         let f: Vec<_> = body.split(' ').collect();
@@ -189,7 +197,7 @@ impl Directory {
         let mut out = "SLD1 nodes\n".to_string();
         for (id, node) in &self.nodes {
             if let Some(l) = node.lease.as_ref().filter(|l| now < l.deadline) {
-                // IPv4 loopback only in executable, but IPv6 still fits UDP bound.
+                // Endpoint has been verified on IPv4 loopback.
                 out.push_str(&format!(
                     "{id} {} {} {}\n",
                     node.region,
@@ -203,3 +211,5 @@ impl Directory {
 }
 
 pub mod region;
+
+pub mod discovery;

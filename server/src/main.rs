@@ -4,7 +4,8 @@ use std::io::{self, Read};
 use std::net::{SocketAddr, UdpSocket};
 use std::os::unix::fs::PermissionsExt;
 use std::time::{Duration, Instant};
-use summerlink_directory::{hex, sign, token, unhex, verify, Directory, MAX_PACKET};
+use summerlink_directory::discovery::{self, Registration};
+use summerlink_directory::{unhex, Directory, MAX_PACKET};
 
 fn random() -> io::Result<[u8; 16]> {
     let mut r = [0; 16];
@@ -63,7 +64,7 @@ fn catalog(bind: SocketAddr, path: &str) -> io::Result<()> {
         }
     }
 }
-fn region(bind: SocketAddr, path: &str) -> io::Result<()> {
+fn region(bind: SocketAddr, path: &str, mut registration: Option<Registration>) -> io::Result<()> {
     use summerlink_directory::region::{Region, MAX_PACKET};
     let mut region = Region::default();
     let contents = private_file(path)?;
@@ -87,113 +88,134 @@ fn region(bind: SocketAddr, path: &str) -> io::Result<()> {
         return Err(invalid());
     }
     let socket = UdpSocket::bind(bind)?;
+    socket.set_read_timeout(Some(Duration::from_millis(25)))?;
     let start = Instant::now();
     let mut buf = [0; MAX_PACKET + 1];
     loop {
-        let (n, src) = socket.recv_from(&mut buf)?;
-        if let Some(reply) =
-            region.handle(start.elapsed().as_millis() as u64, src, &buf[..n], || {
-                random().ok()
-            })
-        {
+        let now = start.elapsed().as_millis() as u64;
+        if let Some(reg) = registration.as_mut() {
+            if let Some(packet) = reg.tick(now, || random().ok()) {
+                let _ = socket.send_to(packet.as_bytes(), reg.endpoint());
+            }
+        }
+        let (n, src) = match socket.recv_from(&mut buf) {
+            Ok(value) => value,
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::WouldBlock
+                        | io::ErrorKind::TimedOut
+                        | io::ErrorKind::Interrupted
+                ) =>
+            {
+                continue
+            }
+            Err(e) => return Err(e),
+        };
+        let now = start.elapsed().as_millis() as u64;
+        if buf[..n].starts_with(b"SLD1 ") {
+            if let Some(reg) = registration.as_mut() {
+                reg.receive(now, src, &buf[..n]);
+            }
+        } else if let Some(reply) = discovery::pong(src, &buf[..n]) {
+            let _ = socket.send_to(&reply, src);
+        } else if let Some(reply) = region.handle(now, src, &buf[..n], || random().ok()) {
             let _ = socket.send_to(reply.packet.as_bytes(), reply.destination);
         }
     }
 }
-fn exchange(
-    socket: &UdpSocket,
-    packet: &str,
-    key: &[u8; 32],
-    expected: impl Fn(&str) -> bool,
-) -> io::Result<String> {
-    let start = Instant::now();
-    let mut buf = [0; MAX_PACKET + 1];
-    while start.elapsed() < Duration::from_secs(3) {
-        socket.send(packet.as_bytes())?;
-        let until = Instant::now() + Duration::from_millis(250);
-        while Instant::now() < until {
-            socket.set_read_timeout(Some(
-                until
-                    .saturating_duration_since(Instant::now())
-                    .max(Duration::from_millis(1)),
-            ))?;
-            match socket.recv(&mut buf) {
-                Ok(n) if n <= MAX_PACKET => {
-                    if let Some(body) = std::str::from_utf8(&buf[..n])
-                        .ok()
-                        .and_then(|s| verify(s, key))
-                    {
-                        if expected(body) {
-                            return Ok(body.into());
-                        }
-                    }
-                }
-                Ok(_) => {}
-                Err(e)
-                    if matches!(
-                        e.kind(),
-                        io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
-                    ) =>
-                {
-                    break
-                }
-                Err(e) => return Err(e),
-            }
-        }
-    }
-    Err(io::Error::new(
-        io::ErrorKind::TimedOut,
-        "directory exchange timed out",
-    ))
+fn configured_registration(remote: SocketAddr, id: &str, path: &str) -> io::Result<Registration> {
+    Registration::new(
+        id,
+        unhex::<32>(private_file(path)?.trim_end()).ok_or_else(invalid)?,
+        remote,
+    )
+    .ok_or_else(invalid)
 }
-fn node(remote: SocketAddr, id: &str, path: &str) -> io::Result<()> {
-    let key = unhex::<32>(private_file(path)?.trim_end()).ok_or_else(invalid)?;
-    if !token(id, 16) || key == [0; 32] {
-        return Err(invalid());
-    }
-    let socket = UdpSocket::bind("127.0.0.1:0")?;
-    socket.connect(remote)?;
-    loop {
-        let client = hex(&random()?);
-        let prefix = format!("SLD1 challenge {id} {client} ");
-        let result = exchange(
-            &socket,
-            &sign(&format!("SLD1 hello {id} {client}"), &key),
-            &key,
-            |body| body.strip_prefix(&prefix).and_then(unhex::<16>).is_some(),
-        );
-        if let Ok(body) = result {
-            let challenge = body.strip_prefix(&prefix).ok_or_else(invalid)?;
-            let expected = format!("SLD1 ack {id} {challenge}");
-            let _ = exchange(
-                &socket,
-                &sign(&format!("SLD1 proof {id} {challenge}"), &key),
-                &key,
-                |b| b == expected,
-            );
-        }
-        std::thread::sleep(Duration::from_secs(10));
-    }
-}
-fn list(remote: SocketAddr) -> io::Result<()> {
+fn listing(remote: SocketAddr) -> io::Result<Vec<discovery::Candidate>> {
     let socket = UdpSocket::bind("127.0.0.1:0")?;
     socket.connect(remote)?;
     socket.set_read_timeout(Some(Duration::from_secs(2)))?;
     socket.send(b"SLD1 list")?;
-    let mut buf = [0; 2048];
+    let mut buf = [0; discovery::MAX_LIST + 1];
     let n = socket.recv(&mut buf)?;
-    print!("{}", std::str::from_utf8(&buf[..n]).map_err(|_| invalid())?);
+    discovery::parse_list(&buf[..n]).ok_or_else(invalid)
+}
+fn probe(remote: SocketAddr) -> io::Result<Duration> {
+    let socket = UdpSocket::bind("127.0.0.1:0")?;
+    socket.connect(remote)?;
+    let request = discovery::ping(random()?);
+    let start = Instant::now();
+    socket.send(&request)?;
+    let until = start + Duration::from_millis(250);
+    let mut buf = [0; discovery::PING_BYTES + 1];
+    loop {
+        let pending = until.saturating_duration_since(Instant::now());
+        if pending.is_zero() {
+            return Err(io::Error::new(io::ErrorKind::TimedOut, "probe timed out"));
+        }
+        socket.set_read_timeout(Some(pending))?;
+        let n = socket.recv(&mut buf)?;
+        if discovery::pong_matches(&request, &buf[..n]) {
+            return Ok(start.elapsed());
+        }
+    }
+}
+fn select(remote: SocketAddr) -> io::Result<()> {
+    let started = Instant::now();
+    let candidates = listing(remote)?;
+    let mut measured = Vec::new();
+    for c in candidates {
+        if started.elapsed().as_millis() >= c.ttl_ms as u128 {
+            continue;
+        }
+        if let Ok(rtt) = probe(c.endpoint) {
+            if started.elapsed().as_millis() < c.ttl_ms as u128 {
+                measured.push((rtt, c));
+            }
+        }
+    }
+    measured.sort_by(|(a, ca), (b, cb)| a.cmp(b).then(ca.id.cmp(&cb.id)));
+    println!("SLD1 measured");
+    for (rtt, c) in measured {
+        if started.elapsed().as_millis() < c.ttl_ms as u128 {
+            println!("{} {} {} {}", c.id, c.region, c.endpoint, rtt.as_micros());
+        }
+    }
+    Ok(())
+}
+
+fn list(remote: SocketAddr) -> io::Result<()> {
+    let entries = listing(remote)?;
+    println!("SLD1 nodes");
+    for c in entries {
+        println!("{} {} {} {}", c.id, c.region, c.endpoint, c.ttl_ms);
+    }
     Ok(())
 }
 fn main() -> io::Result<()> {
     let args: Vec<_> = std::env::args().collect();
     match args.get(1).map(String::as_str) {
-        Some("region") if args.len() == 4 => region(addr(&args[2])?, &args[3]),
+        Some("region") if args.len() == 4 => region(addr(&args[2])?, &args[3], None),
+        Some("region") if args.len() == 7 => region(
+            addr(&args[2])?,
+            &args[3],
+            Some(configured_registration(
+                addr(&args[4])?,
+                &args[5],
+                &args[6],
+            )?),
+        ),
         Some("catalog") if args.len() == 4 => catalog(addr(&args[2])?, &args[3]),
-        Some("node") if args.len() == 5 => node(addr(&args[2])?, &args[3], &args[4]),
+        Some("select") if args.len() == 3 => select(addr(&args[2])?),
+        Some("probe") if args.len() == 3 => {
+            let endpoint = addr(&args[2])?;
+            println!("{endpoint} {}", probe(endpoint)?.as_micros());
+            Ok(())
+        }
         Some("list") if args.len() == 3 => list(addr(&args[2])?),
         _ => {
-            eprintln!("usage: summerlink-directory catalog LOOPBACK:PORT PRIVATE_CONFIG | region LOOPBACK:PORT PRIVATE_ROOMS | node LOOPBACK:PORT ID PRIVATE_KEY | list LOOPBACK:PORT");
+            eprintln!("usage: summerlink-directory catalog LOOPBACK:PORT PRIVATE_CONFIG | region LOOPBACK:PORT PRIVATE_ROOMS [CATALOG:PORT ID PRIVATE_KEY] | list LOOPBACK:PORT | select LOOPBACK:PORT | probe LOOPBACK:PORT");
             Err(invalid())
         }
     }
