@@ -21,7 +21,7 @@ Authentication is HMAC-SHA256 with a full 32-byte tag, using [RustCrypto HMAC](h
 
 ## Reproduce on Linux
 
-Use a recent Rust toolchain with Cargo, rustfmt and Clippy. The lockfile records dependency versions. No service account, firmware, physical device or CI runner is needed.
+Use a recent Rust toolchain with Cargo, rustfmt and Clippy. The host interoperability test also needs a C11 compiler and OpenSSL development headers/library. The lockfile records dependency versions. No service account, firmware, physical device or CI runner is needed.
 
 ```sh
 cd server
@@ -70,6 +70,10 @@ The same executable now provides a separate `region` mode with pre-enrolled two-
 ## Local room creation and join
 
 The optional `region-local` mode provisions ephemeral rooms through an owner-private local mailbox. `create-room` generates independent host and guest credentials and a one-time invitation; `join-room` consumes that invitation. Neither the catalog nor UDP exposes credentials. See [local room workflow and limits](rooms.md). This is a Linux provisioning workflow only, not consumer Internet matchmaking.
+
+## Host-side relay adapter
+
+The Linux reference adapter reads a private generated role credential, performs SLR1 admission and peer confirmation, and bridges opaque SLN3 datagrams between a configured local game endpoint and the regional service. The existing C SLN3/OpenSSL implementation is exercised through two separate adapter processes. See [reference client setup and validation](client.md). No game key is passed to the relay adapter or regional service.
 
 ## Boundaries before external hosting
 

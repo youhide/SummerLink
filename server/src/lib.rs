@@ -215,3 +215,5 @@ pub mod region;
 pub mod discovery;
 
 pub mod broker;
+
+pub mod client;

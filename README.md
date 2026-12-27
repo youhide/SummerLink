@@ -26,6 +26,7 @@
 | Cooperating N64 game integration | Paced sampling, bounded SC64 service and both original demo cross-builds verified offline |
 | Community node directory | Local Rust authenticated leases on actual regional sockets, client discovery and measured UDP RTT |
 | Regional rooms and relay | Local Rust room creation and one-time invitations, authenticated admission, discovery and restricted SLN3 forwarding tested over UDP |
+| Regional host adapter | Linux SLR1 admission/relay interoperates with existing C SLN3 peers; firmware integration pending |
 | Internet matchmaking, public NAT traversal, RetroAchievements, cloud saves | Planned |
 
 ## Developer setup

@@ -82,4 +82,4 @@ The regional service and two independent peer processes exercise real localhost 
 
 ## Remaining work
 
-The firmware still uses direct authenticated LAN only. Before remote use, a reviewed authenticated/encrypted control and relay transport, operator identity and key provisioning/rotation, compatibility negotiation, authenticated peer adapter and replay checks, client-driven direct connectivity testing, NAT handling, public abuse limits and relay selection are required. This implementation is intentionally loopback-restricted. No service is deployed and no player statistics are collected.
+The firmware still uses direct authenticated LAN only. Before remote use, a reviewed authenticated/encrypted control and relay transport, operator identity and key provisioning/rotation, compatibility negotiation, firmware adapter integration, client-driven direct connectivity testing, NAT handling, public abuse limits and relay selection are required. This implementation is intentionally loopback-restricted. No service is deployed and no player statistics are collected.

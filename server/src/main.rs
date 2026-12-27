@@ -135,6 +135,79 @@ fn region(
         }
     }
 }
+fn relay_peer(path: &str, local: SocketAddr, game: SocketAddr) -> io::Result<()> {
+    use summerlink_directory::client::{Credential, RelayClient, MAX_INNER};
+    use summerlink_directory::region::MAX_PACKET;
+    let credential = Credential::parse(&private_file(path)?).ok_or_else(invalid)?;
+    if local == game || local == credential.endpoint() || game == credential.endpoint() {
+        return Err(invalid());
+    }
+    let regional = UdpSocket::bind("127.0.0.1:0")?;
+    regional.connect(credential.endpoint())?;
+    regional.set_nonblocking(true)?;
+    let host = UdpSocket::bind(local)?;
+    host.connect(game)?;
+    host.set_nonblocking(true)?;
+    let start = Instant::now();
+    let mut client = RelayClient::new(credential, random()?, 0).ok_or_else(invalid)?;
+    let mut wire = [0; MAX_PACKET + 1];
+    let mut inner = [0; MAX_INNER + 1];
+    while start.elapsed() < Duration::from_secs(120) {
+        let now = start.elapsed().as_millis() as u64;
+        if let Some(packet) = client.tick(now) {
+            let _ = regional.send(packet.as_bytes());
+        }
+        if client.failed() {
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                "regional admission failed",
+            ));
+        }
+        // Bounded work per iteration; no buffering of game packets.
+        for _ in 0..8 {
+            match regional.recv(&mut wire) {
+                Ok(n) => {
+                    if let Some(bytes) = client.receive(now, client.endpoint(), &wire[..n]) {
+                        let _ = host.send(&bytes);
+                    }
+                }
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        io::ErrorKind::WouldBlock
+                            | io::ErrorKind::Interrupted
+                            | io::ErrorKind::ConnectionRefused
+                    ) =>
+                {
+                    break
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        for _ in 0..8 {
+            match host.recv(&mut inner) {
+                Ok(n) => {
+                    if let Some(packet) = client.transmit(now, &inner[..n]) {
+                        let _ = regional.send(packet.as_bytes());
+                    }
+                }
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        io::ErrorKind::WouldBlock
+                            | io::ErrorKind::Interrupted
+                            | io::ErrorKind::ConnectionRefused
+                    ) =>
+                {
+                    break
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    Ok(())
+}
 fn configured_registration(remote: SocketAddr, id: &str, path: &str) -> io::Result<Registration> {
     Registration::new(
         id,
@@ -241,6 +314,9 @@ fn main() -> io::Result<()> {
             Path::new(&args[3]),
             Path::new(&args[4]),
         ),
+        Some("relay-peer") if args.len() == 5 => {
+            relay_peer(&args[2], addr(&args[3])?, addr(&args[4])?)
+        }
         Some("catalog") if args.len() == 4 => catalog(addr(&args[2])?, &args[3]),
         Some("select") if args.len() == 3 => select(addr(&args[2])?),
         Some("probe") if args.len() == 3 => {
@@ -250,7 +326,7 @@ fn main() -> io::Result<()> {
         }
         Some("list") if args.len() == 3 => list(addr(&args[2])?),
         _ => {
-            eprintln!("usage: summerlink-directory catalog LOOPBACK:PORT PRIVATE_CONFIG | region LOOPBACK:PORT PRIVATE_ROOMS [CATALOG:PORT ID PRIVATE_KEY] | region-local LOOPBACK:PORT PRIVATE_ROOMS BROKER_DIRECTORY [CATALOG:PORT ID PRIVATE_KEY] | create-room BROKER_DIRECTORY ROLE_FILE INVITE_FILE | join-room BROKER_DIRECTORY INVITE_FILE ROLE_FILE | list LOOPBACK:PORT | select LOOPBACK:PORT | probe LOOPBACK:PORT");
+            eprintln!("usage: summerlink-directory catalog LOOPBACK:PORT PRIVATE_CONFIG | region LOOPBACK:PORT PRIVATE_ROOMS [CATALOG:PORT ID PRIVATE_KEY] | region-local LOOPBACK:PORT PRIVATE_ROOMS BROKER_DIRECTORY [CATALOG:PORT ID PRIVATE_KEY] | create-room BROKER_DIRECTORY ROLE_FILE INVITE_FILE | join-room BROKER_DIRECTORY INVITE_FILE ROLE_FILE | relay-peer ROLE_FILE LOCAL:PORT GAME:PORT | list LOOPBACK:PORT | select LOOPBACK:PORT | probe LOOPBACK:PORT");
             Err(invalid())
         }
     }

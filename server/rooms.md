@@ -15,7 +15,7 @@ This workflow replaces hand-editing per-player credential files for every local 
              existing SLR1 admission and SLN3 game traffic
 ```
 
-The directory only discovers nodes; it does not see room creation, invites, role keys, game authentication keys or participants. Role credentials authorize admission to this regional node; the game's independent SLN3 authentication key must still be established between the cooperating peers separately. Generated credentials are consumed by the existing SLR1 admission protocol, not by the ESP32 firmware yet.
+The directory only discovers nodes; it does not see room creation, invites, role keys, game authentication keys or participants. Role credentials authorize admission to this regional node; the game's independent SLN3 authentication key must still be established between the cooperating peers separately. Generated credentials are consumed by the [Linux reference adapter](client.md) using the existing SLR1 admission protocol, not by the ESP32 firmware yet.
 
 ## Reproduce locally
 

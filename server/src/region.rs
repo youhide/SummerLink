@@ -12,12 +12,12 @@ const INNER_MAX: usize = 142;
 type Key = [u8; 32];
 
 #[derive(Default)]
-struct Replay {
+pub(crate) struct Replay {
     high: u64,
     seen: u64,
 }
 impl Replay {
-    fn accept(&mut self, seq: u64) -> bool {
+    pub(crate) fn accept(&mut self, seq: u64) -> bool {
         if seq == 0 || seq == u64::MAX {
             return false;
         }
@@ -107,7 +107,7 @@ fn seq(s: &str) -> Option<u64> {
 
 /// Strict SLN3 framing only. The relay has no game key and cannot authenticate
 /// game inputs. All game protocol authentication remains at the final peer.
-fn inner_valid(s: &str, session: u64, role: usize) -> bool {
+pub(crate) fn inner_valid(s: &str, session: u64, role: usize) -> bool {
     if s.len() < INNER_MIN * 2
         || s.len() > INNER_MAX * 2
         || s.len() % 2 != 0
