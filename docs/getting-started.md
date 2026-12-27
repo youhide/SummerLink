@@ -1,5 +1,8 @@
 # Installation and first run
 
+> [!CAUTION]
+> **Engineering-only procedure.** No bridge/cartridge combination is physically qualified for public use. General users should stop after the offline source-build section; no hardware is required. The remaining steps are a supervised validation plan for an engineering bench with independently reviewed electrical protection, not a consumer installation guide. An incorrect USB power path can damage hardware. See the [compatibility matrix and release gate](hardware.md#compatibility-and-release-gate).
+
 SummerLink connects a cooperating Nintendo 64 homebrew game to another copy of the same game through SummerCart64 and an ESP32-S3 bridge. Both games execute locally. The network carries authenticated controller input, not video or ROM data.
 
 **Development status:** the Linux preflight and official ESP-IDF cross-builds pass. No physical bridge, cartridge, console, private-interface session or enclosure fit has been verified. There is no ready-to-flash release, universal retail-game support or Internet matchmaking service. Follow the gates below in order; a passing build is not permission to connect an unreviewed board.
@@ -9,11 +12,11 @@ SummerLink connects a cooperating Nintendo 64 homebrew game to another copy of t
 | Goal | Configuration | Server needed? |
 |---|---|---|
 | Prepare and verify software only | Default disabled firmware and Linux preflight | No |
-| First board/USB validation | Probe-only firmware | No |
-| First two-player game after the probe passes | Direct private-LAN firmware | No |
-| Optional local relay after direct play is validated | Relay-enabled firmware + explicit private-LAN regional service | Linux host on the same private LAN |
+| Engineering bench: first board/USB validation | Probe-only firmware | No |
+| Engineering bench: first two-player game after the probe passes | Direct private-LAN firmware | No |
+| Engineering bench: optional local relay after direct play is validated | Relay-enabled firmware + explicit private-LAN regional service | Linux host on the same private LAN |
 
-Start with the disabled build, then the read-only probe on each reviewed bridge. Direct LAN is the simplest first multiplayer configuration.
+For ordinary use, stop after offline validation. The following sequence is only for qualified engineering personnel validating a specific hardware configuration: disabled build, independent electrical bench checks, read-only probe, then Direct LAN.
 
 ## 1. Software and hardware prerequisites
 
@@ -97,7 +100,7 @@ build_profile() {
 build_profile disabled
 ```
 
-Later, after each gate passes, call `build_profile probe`, `build_profile direct` or `build_profile relay` as needed. Use a fresh directory for a changed configuration rather than reusing an old sdkconfig. The selected build produces `compile/summerlink.bin` and the matching bootloader and partition table in that profile's directory.
+For offline build verification or supervised engineering work, call `build_profile probe`, `build_profile direct` or `build_profile relay` as needed. Use a fresh directory for a changed configuration rather than reusing an old sdkconfig. The selected build produces `compile/summerlink.bin` and the matching bootloader and partition table in that profile's directory.
 
 Before flashing, check the generated config for the exact intended profile:
 
@@ -114,9 +117,9 @@ grep '^CONFIG_SUMMERLINK_ENABLE_' "$work/sdkconfig" || true
 
 The generated config must not enable Wi-Fi NVS configuration. The build contains no SSID, password, session key or player-specific setting. All user credentials are collected locally at runtime.
 
-## 3. Flash only a verified ESP32-S3 board (cartridge disconnected)
+## 3. Engineering bench only: flash a reviewed ESP32-S3 board (cartridge disconnected)
 
-**The following is a procedure for the owner to perform when ready. It has not been executed as part of SummerLink validation.** Flashing overwrites portions of the target ESP32 firmware; preserve anything needed from the board first. It does not program SummerCart64.
+**Stop here for ordinary use. The following is a supervised engineering procedure, not an approved public installation. It has not been executed as part of SummerLink validation.** Flashing overwrites portions of the target ESP32 firmware; preserve anything needed from the board first. It does not program SummerCart64.
 
 1. Keep the cartridge, native OTG cable and N64 disconnected from the ESP32. Check the target board and its independent programming/UART connector.
 2. Connect only the verified programming/UART connector to the computer. Identify the exact serial port using the board's documentation and [Espressif serial connection guide](https://docs.espressif.com/projects/esp-idf/en/v5.4.2/esp32s3/get-started/establish-serial-connection.html). Do not let a flasher select an arbitrary device.

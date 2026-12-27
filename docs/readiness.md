@@ -2,6 +2,10 @@
 
 SummerLink has a coherent offline-verified cooperative multiplayer path, from the original N64 demo through a SummerCart64 bridge and authenticated LAN input exchange. This document records what can be checked locally and what still requires hardware-specific validation. It is not a release claim or permission to connect an arbitrary board.
 
+## Consumer release status: blocked
+
+The [compatibility matrix](hardware.md#compatibility-and-release-gate) contains **zero physically qualified configurations**. Offline development and source builds can proceed, but no board is approved for ordinary use. No ready-to-flash consumer firmware release should be distributed while this gate is closed. Logical USB shutdown cannot guarantee physical VBUS isolation. Qualification requires actual independent electrical and end-to-end measurements on the exact supported configuration; passing software tests cannot substitute for those results.
+
 ## One-command Linux preflight
 
 From the repository root, with a C11 compiler, Make, OpenSSL development headers/library and a recent Rust toolchain with Cargo, rustfmt and Clippy:

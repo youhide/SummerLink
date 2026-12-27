@@ -4,6 +4,21 @@ The ESP32-S3 is the intended bridge family because it has Wi-Fi and a native Ful
 
 ![Board-agnostic data paths and power gate](../assets/board.svg)
 
+## Compatibility and release gate
+
+**Physically qualified configurations: 0.** A configuration means the exact bridge model and PCB revision, cartridge revision, cable, power source or adapter, firmware profile, and intended supply modes. A chip name alone is not a configuration.
+
+| Candidate | Available evidence | Qualified for consumer use? |
+|---|---|---|
+| Generic ESP32-S3 development boards (including dual USB-C and different memory variants) | Native USB controller capability only; exact connector, CC and VBUS design varies | No — unqualified |
+| Espressif ESP32-S3-USB-OTG development kit | Official reference design; SummerLink does not implement its board-specific mux/power controls | No — reference only |
+| Original SummerCart64 v2 | Upstream schematic reviewed; actual assembled cartridge and its power behavior not measured | No — schematic evidence only |
+| Other cartridge revisions, clones and custom adapters | No physical evidence for the complete configuration | No — unqualified |
+
+A source build, disabled firmware, successful read-only USB exchange, schematic review, vendor current rating or tested protocol does not qualify a hardware configuration. Before a consumer-facing release, record the exact configuration and independent electrical bench results for host role, regulated VBUS, current limiting, reverse-current isolation, all intended power combinations, and fault/shutdown behavior. Then verify cartridge enumeration, read-only identity and actual end-to-end operation with that qualified configuration. Publish the scope of the qualification and known limits; all unlisted combinations remain unqualified.
+
+Do not publish ready-to-flash consumer firmware or advertise a supported board while the qualification list is empty. Bench-only source builds remain available for engineering work. Even qualified hardware cannot carry a zero-risk guarantee.
+
 ## Required paths (not a wiring or power-design approval)
 
 - Local setup uses UART0 at 115200 8N1. Verify that one port really reaches a USB-to-UART bridge connected to UART0. A label such as UART, COM or USB-to-TTL is a clue, not a substitute for the board schematic.

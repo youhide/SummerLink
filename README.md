@@ -1,5 +1,8 @@
 # SummerLink
 
+> [!CAUTION]
+> **Pre-hardware development only. Zero physically qualified boards.** Do not connect a SummerLink bridge to a cartridge or console for ordinary use. Incorrect USB power routing can damage equipment. Firmware shutdown controls logical USB only; it does not guarantee VBUS isolation. There is no ready-for-use firmware release. Offline builds are welcome; physical work is restricted to a reviewed engineering bench. See the [hardware compatibility matrix and release gate](docs/hardware.md#compatibility-and-release-gate).
+
 ![SummerLink architecture: original N64, SummerCart64, ESP32-S3 and a remote peer](assets/architecture.svg)
 
 **Connect original Nintendo 64 hardware to multiplayer over Wi-Fi.** SummerLink is an ESP32-S3 USB-host bridge for SummerCart64, designed to keep game execution on the real console and exchange controller inputs instead of video. RetroAchievements and cloud saves are planned extensions.
@@ -10,19 +13,19 @@
 
 | I want to… | Guide |
 |---|---|
-| Build, install and perform the first supervised test | [Installation and first run](docs/getting-started.md) |
+| Build offline or review the engineering bench procedure | [Installation and first run](docs/getting-started.md) |
 | Run the offline validation without hardware | [Linux preflight](docs/readiness.md) |
 | Check USB host role and board power safety | [Hardware review](docs/hardware.md) |
 | Print the optional prototype enclosure | [Enclosure files](hardware/enclosure/README.md) — physical fit not verified |
 | Diagnose build, setup or game problems | [Troubleshooting](docs/troubleshooting.md) |
 
-Start with the disabled firmware, then a reviewed read-only cartridge probe, then Direct LAN. Regional mode is optional. All physical tests remain pending.
+Start with offline validation and the disabled firmware build. The read-only probe, Direct LAN and optional regional mode are staged engineering checks only, not public installation steps. All physical tests remain pending.
 
 ## Product direction
 
 - **Original hardware:** a removable ESP32-S3 bridge through the existing SummerCart64 USB interface.
 - **Input-only multiplayer:** deterministic local execution with peer-acknowledged bounded input windows, redundant UDP packets and clear stalls when input is missing.
-- **Safe cartridge access:** explicit identity/version probes, bounded protocol envelopes, reset handling and conservative uncertainty on interrupted transfers.
+- **Guarded cartridge protocol access:** explicit identity/version probes, bounded protocol envelopes, reset handling and conservative uncertainty on interrupted transfers.
 - **No mandatory cloud service:** authenticated local LAN play first; reviewed encrypted remote connectivity and matchmaking will follow. The optional regional node directory is being developed independently.
 - **Local setup:** Wi-Fi credentials, peer, session and shared authentication key are entered over UART at runtime. No credentials are compiled into firmware; explicit local START is required.
 
