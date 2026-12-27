@@ -6,3 +6,5 @@ firmware/esp32s3/sdkconfig*
 *.bin
 *.map
 firmware/esp32s3/build*/
+server/target/
+server/*.local

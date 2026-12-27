@@ -17,6 +17,8 @@ SummerLink has a coherent offline-verified cooperative multiplayer path, from th
 | Local provisioning | Bounded parser, no build-time credentials/key, local START/abort/restart, private subnet restrictions and clearing tests |
 | Toolchains | Official ESP-IDF and original N64 demo cross-builds; no physical execution |
 
+The independent [community directory](../server/README.md) can also be built and tested with Cargo on Linux. Its authenticated registration and lease tests run on loopback only; it is not required for the firmware or game.
+
 ## Physical prerequisites (not yet verified)
 
 - [ ] Verify the exact development board schematic, independent UART0 and native OTG data paths, USB-C role/CC circuitry, current-limited host VBUS and reverse-current isolation. See [hardware requirements](hardware.md).

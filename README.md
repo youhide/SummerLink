@@ -11,7 +11,7 @@
 - **Original hardware:** a removable ESP32-S3 bridge through the existing SummerCart64 USB interface.
 - **Input-only multiplayer:** deterministic local execution with peer-acknowledged bounded input windows, redundant UDP packets and clear stalls when input is missing.
 - **Safe cartridge access:** explicit identity/version probes, bounded protocol envelopes, reset handling and conservative uncertainty on interrupted transfers.
-- **No mandatory cloud service:** authenticated local LAN play first; reviewed encrypted remote connectivity and matchmaking will follow.
+- **No mandatory cloud service:** authenticated local LAN play first; reviewed encrypted remote connectivity and matchmaking will follow. The optional regional node directory is being developed independently.
 - **Local setup:** Wi-Fi credentials, peer, session and shared authentication key are entered over UART at runtime. No credentials are compiled into firmware; explicit local START is required.
 
 ## What's implemented
@@ -24,7 +24,8 @@
 | Descriptor-gated USB host adapter | Linux verified |
 | ESP32-S3 USB + authenticated LAN UDP firmware | Runtime setup, HMAC/replay gate and official ESP-IDF cross-build; hardware pending |
 | Cooperating N64 game integration | Paced sampling, bounded SC64 service and both original demo cross-builds verified offline |
-| Internet matchmaking, RetroAchievements, cloud saves | Planned |
+| Community node directory | Local Rust registration/heartbeat prototype, authenticated leases tested on UDP loopback |
+| Internet matchmaking, regional rendezvous, relays, RetroAchievements, cloud saves | Planned |
 
 ## Developer setup
 
@@ -35,6 +36,7 @@ make check
 # Optional cross-library authentication verification: see authentication.md
 ```
 
+- [Community network services](server/README.md)
 - [Product readiness and preflight](docs/readiness.md)
 - [Architecture and multiplayer transport](docs/transport.md)
 - [Session recovery and reliable delivery](docs/session-reliability.md)
