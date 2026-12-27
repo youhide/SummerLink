@@ -21,7 +21,7 @@
 <text x="470" y="171" fill="#eebd8a" text-anchor="middle" font-size="13">missing</text><text x="470" y="223" fill="#eebd8a" text-anchor="middle" font-size="13">WAIT</text>
 <rect x="624" y="94" width="304" height="143" rx="12" fill="#263c50"/>
 <text x="646" y="122" font-size="15" font-weight="bold">N64 cooperative service</text>
-<text x="646" y="148" font-size="13">• Bounded SC64 word operations</text><text x="646" y="171" font-size="13">• ACK before newer unsent input</text><text x="646" y="194" font-size="13">• Nonblocking display acquisition</text><text x="646" y="217" font-size="13">• 8-frame maximum outstanding</text>
-<text x="32" y="278" font-size="13" fill="#b7ccdc">Two-frame local lookahead by default · delayed samples never overwrite captured input · hardware timing untested</text>
+<text x="646" y="148" font-size="13">• Bounded SC64 word operations</text><text x="646" y="171" font-size="13">• ACK before newer unsent input</text><text x="646" y="194" font-size="13">• Nonblocking display acquisition</text><text x="646" y="217" font-size="13">• 8-frame local and peer bound</text>
+<text x="32" y="278" font-size="13" fill="#b7ccdc">Two-frame local lookahead by default · peer ACK retains unconsumed input · hardware timing untested</text>
 </g>
 </svg>

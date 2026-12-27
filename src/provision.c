@@ -165,7 +165,7 @@ sl_setup_event sl_setup_feed(sl_setup *s,uint8_t byte,uint64_t now) {
     s->line[s->used++]=byte;return SL_SETUP_NONE;
 }
 bool sl_setup_take(sl_setup *s,sl_runtime_config *out) {
-    if(s->field!=SL_SETUP_READY)return false;
+    if(s->field!=SL_SETUP_READY||!out)return false;
     *out=s->config;sl_secure_clear(&s->config,sizeof s->config);clear_line(s);
     s->field=SL_SETUP_CONSUMED;return true;
 }

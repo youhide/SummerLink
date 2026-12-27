@@ -37,11 +37,15 @@ void sl_lockstep_init(sl_lockstep *, uint64_t);
 /* A session must restart before frame UINT32_MAX, never wrap. */
 sl_result sl_put(sl_lockstep *, unsigned, uint32_t, sl_input);
 sl_result sl_take(sl_lockstep *, sl_input out[2]);
-/* Prototype datagrams: session ID, player, start frame, 1..8 contiguous inputs.
-   Trusted loopback only: no authentication. Never expose to the Internet. */
-enum { SL_UDP_MAX = 18 + 4 * SL_WINDOW };
-typedef struct { uint32_t first; uint8_t count,player; sl_input input[SL_WINDOW]; } sl_input_packet;
+#define SL_INPUT_MAGIC "SL02"
+#define SL_PROTOCOL_LABEL "SL02/SLN3"
+/* SL02: session, player, start frame, cumulative consumed-tick progress and
+   1..8 contiguous inputs. Network traffic requires the authenticated wrapper. */
+enum { SL_INPUT_HEADER=22, SL_UDP_MAX=SL_INPUT_HEADER + 4 * SL_WINDOW };
+typedef struct { uint32_t first,progress; uint8_t count,player; sl_input input[SL_WINDOW]; } sl_input_packet;
 sl_result sl_decode_inputs(uint64_t session,unsigned expected_player,const uint8_t *,size_t,sl_input_packet *);
+size_t sl_encode_progress(uint8_t out[SL_UDP_MAX],uint64_t,unsigned,uint32_t,uint32_t,const sl_input *,size_t);
+/* Raw input-only test helper; carries zero consumed progress. */
 size_t sl_encode(uint8_t out[SL_UDP_MAX], uint64_t, unsigned, uint32_t, const sl_input *, size_t);
 sl_result sl_receive(sl_lockstep *, unsigned expected_player, const uint8_t *, size_t);
 #endif

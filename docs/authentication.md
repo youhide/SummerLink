@@ -20,11 +20,11 @@ The socket may receive authenticated input before both proofs have arrived, but 
 
 ## Wire format
 
-All multibyte integers are big-endian. The protocol uses a fixed 56-byte header, an optional SL01 input payload of at most 50 bytes, and a full 32-byte HMAC tag over the header and payload. Maximum datagram size: 138 bytes.
+All multibyte integers are big-endian. The protocol uses a fixed 56-byte header, an optional SL02 input payload of at most 54 bytes, and a full 32-byte HMAC tag over the header and payload. Maximum datagram size: 142 bytes.
 
 | Offset | Field | Bytes |
 |---:|---|---:|
-| 0 | Magic: SLN2 | 4 |
+| 0 | Magic: SLN3 | 4 |
 | 4 | Type: 1 HELLO, 2 PROOF, 3 INPUT | 1 |
 | 5 | Sending player (0 or 1) | 1 |
 | 6 | Payload length | 1 |
@@ -33,14 +33,18 @@ All multibyte integers are big-endian. The protocol uses a fixed 56-byte header,
 | 16 | Packet sequence (zero for control) | 8 |
 | 24 | Sender challenge | 16 |
 | 40 | Receiver challenge (zero for HELLO) | 16 |
-| 56 | SL01 payload; INPUT only | 0–50 |
+| 56 | SL02 payload; INPUT only | 0–54 |
 | 56 + length | Full HMAC-SHA256 tag | 32 |
 
-HELLO and PROOF contain no payload. The HMAC covers the product-specific magic, type, direction, session, sequence, challenges and data. Input uses nonzero monotonically increasing sequences; the terminal counter is never used and exhaustion ends the session. A bounded 64-packet replay bitmap allows reordering but rejects duplicates and older packets outside the window. The inner SL01 player/session/length is validated before changing replay state. Packets with invalid tags, malformed envelopes, wrong role/session/challenge or stale counters never reach the SC64 input relay.
+HELLO and PROOF contain no payload. The HMAC covers the product-specific magic, type, direction, session, sequence, challenges and data. Input uses nonzero monotonically increasing sequences; the terminal counter is never used and exhaustion ends the session. A bounded 64-packet replay bitmap allows reordering but rejects duplicates and older packets outside the window. The inner SL02 player/session/length and cumulative progress bounds are validated before changing replay state. Packets with invalid tags, malformed envelopes, wrong role/session/challenge or stale counters never reach the SC64 input relay.
 
 ## Liveness
 
-HELLO is retried every 250 ms before authentication; proofs are rate-bounded to at most one per 50 ms. The bridge aborts after 60 seconds without establishing the peer, five seconds without a fresh authenticated input packet after establishment, or 15 seconds without actual new game-input progress. A retransmitted input window with a new valid packet counter may prove transport activity, but **does not extend game-progress liveness**. Replayed packets and proof/hello traffic extend neither deadline. Conflicting live game inputs also terminate. On failure, the session is not replayed or automatically rearmed; provision a fresh key and session ID.
+HELLO is retried every 250 ms before authentication; proofs are rate-bounded to at most one per 50 ms. The bridge aborts after 60 seconds without establishing the peer, five seconds without a fresh authenticated input packet after establishment, or 15 seconds without advancing the peer’s cumulative consumed-frame progress. A retransmitted input window or newly captured but unconsumed input may prove transport activity, but **does not extend game-progress liveness**. Replayed packets and proof/hello traffic extend neither deadline. Conflicting live game inputs also terminate. On failure, the session is not replayed or automatically rearmed; provision a fresh key and session ID.
+
+## Version compatibility
+
+SLN3 carries SL02 windows with cumulative consumed-frame progress. The earlier SLN2/SL01 pair is deliberately incompatible and rejected even when signed by a valid shared key; firmware and the cooperating game must be rebuilt from a matching revision. Rebooted peers with fresh challenges cannot replace an already established session. Both sides must stop and explicitly authorize a new session.
 
 ## Threat model
 
@@ -50,7 +54,7 @@ Authentication proves knowledge of the shared key, not the identity of a particu
 
 The Linux authentication test uses existing OpenSSL HMAC and constant-time comparison. The cross-library test uses the same Mbed TLS backend as the ESP-IDF firmware. Both pass the RFC 4231 HMAC-SHA256 test vector, produce byte-identical authenticated HELLO datagrams, and interoperate in both directions. Tests inject handshake loss, wrong keys, forged tags, reflected direction, old session/challenge, malformed inner payload, exact 63/64 packet replay-window boundaries, sequence exhaustion and liveness faults.
 
-The end-to-end two-game mock cartridge harness now uses actual authenticated UDP sockets on Linux: 2,048 ticks per peer, 4,096 valid authenticated input datagrams, four control packets, 16 rejected forged datagrams, 32 rejected replays, 1,365 deliberately omitted sends/blocked ticks and identical final input digest `8a38a86951035d78`. All nine portable suites and ASan/UBSan pass. This does not measure physical USB/Wi-Fi latency.
+The end-to-end two-game mock cartridge harness now uses actual authenticated UDP sockets on Linux: 2,048 ticks per peer, 4,096 valid authenticated input datagrams, four control packets, 16 rejected forged datagrams, 32 rejected replays, 1,365 deliberately omitted sends/blocked ticks and identical final input digest `8a38a86951035d78`. All ten portable suites and ASan/UBSan pass. This does not measure physical USB/Wi-Fi latency.
 
 ```sh
 make test

@@ -1,6 +1,7 @@
 #include "auth.h"
 #include "provision.h"
 #include <string.h>
+_Static_assert((unsigned)SL_UDP_MAX<=UINT8_MAX,"authenticated input length fits wire byte");
 
 enum { HELLO=1,PROOF=2,INPUT=3,HELLO_MS=250,PROOF_MS=50 };
 static const uint8_t zero_nonce[SL_AUTH_NONCE]={0};
@@ -25,7 +26,7 @@ static bool random_key(const uint8_t *p) {
 sl_result sl_auth_init(sl_auth *s,const sl_crypto *crypto,uint64_t session,unsigned player,
                        const uint8_t key[SL_AUTH_KEY],const uint8_t nonce[SL_AUTH_NONCE],uint64_t now) {
     sl_secure_clear(s,sizeof *s);
-    if(!crypto || !crypto->hmac || !crypto->equal || !session || player>1 ||
+    if(!crypto || !crypto->hmac || !crypto->equal || !key || !nonce || !session || player>1 ||
         !random_key(key) || !memcmp(nonce,zero_nonce,sizeof zero_nonce)) return fail(s);
     s->crypto=*crypto;s->session=session;s->player=player;s->started=s->last_time=now;
     memcpy(s->key,key,SL_AUTH_KEY);memcpy(s->nonce,nonce,SL_AUTH_NONCE);return SL_OK;
@@ -33,7 +34,7 @@ sl_result sl_auth_init(sl_auth *s,const sl_crypto *crypto,uint64_t session,unsig
 void sl_auth_clear(sl_auth *s) {sl_secure_clear(s,sizeof *s);s->failed=true;}
 static sl_result packet(sl_auth *s,uint8_t kind,uint64_t seq,const uint8_t target[SL_AUTH_NONCE],
                         const uint8_t *p,size_t n,uint8_t out[SL_AUTH_MAX],size_t *len) {
-    memcpy(out,"SLN2",4);out[4]=kind;out[5]=(uint8_t)s->player;out[6]=(uint8_t)n;out[7]=0;
+    memcpy(out,SL_AUTH_MAGIC,4);out[4]=kind;out[5]=(uint8_t)s->player;out[6]=(uint8_t)n;out[7]=0;
     put64(out+8,s->session);put64(out+16,seq);
     memcpy(out+24,s->nonce,SL_AUTH_NONCE);memcpy(out+40,target,SL_AUTH_NONCE);
     if(n)memcpy(out+SL_AUTH_HEADER,p,n);
@@ -82,7 +83,7 @@ static bool replay_accept(sl_auth *s,uint64_t seq) {
 sl_result sl_auth_receive(sl_auth *s,uint64_t now,const uint8_t *p,size_t n,uint8_t out[SL_UDP_MAX],size_t *len) {
     *len=0;
     if(!observe(s,now))return SL_BAD;
-    if(n<SL_AUTH_HEADER+SL_AUTH_TAG || n>SL_AUTH_MAX || memcmp(p,"SLN2",4) || p[7] ||
+    if(n<SL_AUTH_HEADER+SL_AUTH_TAG || n>SL_AUTH_MAX || memcmp(p,SL_AUTH_MAGIC,4) || p[7] ||
        p[6]>SL_UDP_MAX || n!=SL_AUTH_HEADER+(size_t)p[6]+SL_AUTH_TAG)return SL_BAD;
     if(p[5]!=1-s->player || get64(p+8)!=s->session)return SL_STALE;
     uint8_t kind=p[4];uint64_t seq=get64(p+16);
@@ -118,7 +119,8 @@ sl_result sl_auth_receive(sl_auth *s,uint64_t now,const uint8_t *p,size_t n,uint
     memcpy(out,p+SL_AUTH_HEADER,p[6]);*len=p[6];s->last_data=now;return SL_OK;
 }
 bool sl_auth_expired(sl_auth *s,uint64_t now,uint32_t handshake,uint32_t data) {
-    if(!observe(s,now)||!handshake||!data)return true;
+    if(!observe(s,now))return true;
+    if(!handshake||!data){(void)fail(s);return true;}
     if((!s->established && now-s->started>=handshake) ||
        (s->established && now-s->last_data>=data)) {
         (void)fail(s);return true;

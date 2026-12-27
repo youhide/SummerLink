@@ -16,7 +16,7 @@
 <path d="M683 160H277l9 -5m-9 5 9 5"/>
 <path d="M277 198H683l-9 -5m9 5-9 5"/>
 </g>
-<g font-size="13" text-anchor="middle"><text x="480" y="115">HELLO · challenge A</text><text x="480" y="154">PROOF · A + B + HMAC</text><text x="480" y="192">Authenticated SL01 input + sequence</text></g>
+<g font-size="13" text-anchor="middle"><text x="480" y="115">HELLO · challenge A</text><text x="480" y="154">PROOF · A + B + HMAC</text><text x="480" y="192">Authenticated SL02 input + sequence</text></g>
 <rect x="32" y="253" width="896" height="34" rx="8" fill="#263c50"/>
 <text x="50" y="275" font-size="13" fill="#eebd8a">Reject forged, stale, reflected and replayed packets before cartridge writes. Trusted local subnet only.</text>
 </g>

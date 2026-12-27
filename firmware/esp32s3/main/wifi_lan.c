@@ -199,6 +199,7 @@ void sl_wifi_end(void) {
     /* Callback-safe state change; socket/driver shutdown happens in the owner task. */
     lan.terminated=true;
     lan.armed=false;lan.game_started=false;
+    sl_auth_clear(&lan.auth);sl_secure_clear(lan.secret,sizeof lan.secret);
 }
 void sl_wifi_quiesce(void) {
     if(!lan.terminated || lan.quiesced)return;

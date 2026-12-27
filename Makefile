@@ -3,7 +3,8 @@ CFLAGS ?= -std=c11 -Wall -Wextra -Werror -pedantic -O2
 SANITIZE := -g -fsanitize=address,undefined -fno-omit-frame-pointer
 BUILD := build
 CRYPTO_LIBS ?= -lcrypto
-.PHONY: test sanitize test-crypto clean
+.PHONY: check test sanitize test-crypto clean
+check: test sanitize
 test:
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -Isrc src/summerlink.c tests/test.c -o $(BUILD)/test
@@ -24,6 +25,8 @@ test:
 	$(BUILD)/provision-test
 	$(CC) $(CFLAGS) -Isrc src/summerlink.c src/provision.c src/lan.c src/auth.c tests/crypto_openssl.c tests/auth_test.c $(CRYPTO_LIBS) -o $(BUILD)/auth-test
 	$(BUILD)/auth-test
+	$(CC) $(CFLAGS) -Isrc src/summerlink.c src/session.c src/game.c src/lan.c tests/progress_test.c -o $(BUILD)/progress-test
+	$(BUILD)/progress-test
 sanitize:
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(SANITIZE) -Isrc src/summerlink.c tests/test.c -o $(BUILD)/sanitize
@@ -44,10 +47,12 @@ sanitize:
 	$(BUILD)/provision-sanitize
 	$(CC) $(CFLAGS) $(SANITIZE) -Isrc src/summerlink.c src/provision.c src/lan.c src/auth.c tests/crypto_openssl.c tests/auth_test.c $(CRYPTO_LIBS) -o $(BUILD)/auth-sanitize
 	$(BUILD)/auth-sanitize
+	$(CC) $(CFLAGS) $(SANITIZE) -Isrc src/summerlink.c src/session.c src/game.c src/lan.c tests/progress_test.c -o $(BUILD)/progress-sanitize
+	$(BUILD)/progress-sanitize
 test-crypto:
 	@test -n "$(MBEDTLS_INCLUDE)" && test -n "$(MBEDTLS_LIB)" || { echo "Set MBEDTLS_INCLUDE and MBEDTLS_LIB to official Mbed TLS headers and libmbedcrypto"; exit 1; }
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -DSL_TEST_MBEDTLS -Isrc -I$(MBEDTLS_INCLUDE) src/summerlink.c src/provision.c src/lan.c src/auth.c src/crypto_mbedtls.c tests/crypto_openssl.c tests/auth_test.c $(MBEDTLS_LIB) $(CRYPTO_LIBS) -o $(BUILD)/auth-interop
 	$(BUILD)/auth-interop
 clean:
-	rm -f $(BUILD)/test $(BUILD)/sanitize $(BUILD)/session-test $(BUILD)/session-sanitize $(BUILD)/host-test $(BUILD)/host-sanitize $(BUILD)/game-test $(BUILD)/game-sanitize $(BUILD)/lan-test $(BUILD)/lan-sanitize $(BUILD)/cart-test $(BUILD)/cart-sanitize $(BUILD)/pacing-test $(BUILD)/pacing-sanitize $(BUILD)/provision-test $(BUILD)/provision-sanitize $(BUILD)/auth-test $(BUILD)/auth-sanitize $(BUILD)/auth-interop
+	rm -f $(BUILD)/test $(BUILD)/sanitize $(BUILD)/session-test $(BUILD)/session-sanitize $(BUILD)/host-test $(BUILD)/host-sanitize $(BUILD)/game-test $(BUILD)/game-sanitize $(BUILD)/lan-test $(BUILD)/lan-sanitize $(BUILD)/cart-test $(BUILD)/cart-sanitize $(BUILD)/pacing-test $(BUILD)/pacing-sanitize $(BUILD)/provision-test $(BUILD)/provision-sanitize $(BUILD)/auth-test $(BUILD)/auth-sanitize $(BUILD)/auth-interop $(BUILD)/progress-test $(BUILD)/progress-sanitize

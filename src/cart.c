@@ -1,5 +1,6 @@
 #include "cart.h"
 #include <string.h>
+_Static_assert((unsigned)SL_CART_PAYLOAD<=128,"cartridge receive/transmit buffers cannot overlap");
 
 /* Pinned SC64 bootloader ABI and cfg_translate_address BRAM window. */
 enum { REG_SCR=0x1fff0000u,REG_ARG0=0x1fff0004u,REG_ARG1=0x1fff0008u,
@@ -144,7 +145,7 @@ sl_result sl_cart_queue_ack(sl_cart *s,const uint8_t *p,size_t n) {
     memcpy(s->ack,p,n);s->ack_len=n;return SL_OK;
 }
 sl_result sl_cart_queue_input(sl_cart *s,const uint8_t *p,size_t n) {
-    if(s->state==SL_CART_FAILED || n<18 || n>SL_UDP_MAX || memcmp(p,"SL01",4)) return SL_BAD;
+    if(s->state==SL_CART_FAILED || n<SL_INPUT_HEADER || n>SL_UDP_MAX || memcmp(p,SL_INPUT_MAGIC,4)) return SL_BAD;
     memcpy(s->input,p,n);s->input_len=n;return SL_OK;
 }
 sl_result sl_cart_take(sl_cart *s,uint8_t out[SL_CART_PAYLOAD],size_t *len) {

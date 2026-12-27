@@ -7,6 +7,23 @@ static size_t wire(uint8_t out[SL_UDP_MAX],uint64_t session,unsigned player,uint
     sl_input v[SL_WINDOW]; for(unsigned i=0;i<count;i++) v[i]=sample(first+i);
     return sl_encode(out,session,player,first,v,count);
 }
+static void progress(void) {
+    sl_lan s;assert(sl_lan_init(&s,sid,0,0)==SL_OK);
+    uint8_t p[SL_UDP_MAX],out[SL_UDP_MAX];size_t n,m;
+    sl_input in[2]={sample(0),sample(1)};
+    n=sl_encode_progress(p,sid,1,0,0,in,2);assert(sl_lan_receive(&s,p,n,10)==SL_OK);
+    assert(s.last_progress==0); /* Capture is not consumption. */
+    assert(sl_lan_next(&s,10,100,out,&m)==SL_OK);sl_lan_sent(&s,10);
+    n=sl_encode_progress(p,sid,1,0,1,in,2);assert(sl_lan_receive(&s,p,n,20)==SL_OK);
+    assert(s.peer_progress==1 && s.last_progress==20);
+    assert(sl_lan_next(&s,20,100,out,&m)==SL_OK);sl_input_packet packet;
+    assert(sl_decode_inputs(sid,1,out,m,&packet)==SL_OK&&packet.progress==1);
+    sl_lan_sent(&s,20);
+    n=sl_encode_progress(p,sid,1,0,0,in,2);assert(sl_lan_receive(&s,p,n,30)==SL_STALE);
+    assert(s.peer_progress==1&&s.last_progress==20);
+    assert(sl_lan_next(&s,30,100,out,&m)==SL_WAIT);
+    assert(!sl_encode_progress(p,sid,1,0,3,in,2));
+}
 static void coalesce(void) {
     sl_lan s; assert(sl_lan_init(&s,sid,0,0)==SL_OK);
     uint8_t p[SL_UDP_MAX],q[SL_UDP_MAX]; size_t n,m; sl_input_packet decoded;
@@ -37,12 +54,12 @@ static void coalesce(void) {
     assert(sl_lan_next(&s,109,100,q,&m)==SL_BAD);
     assert(sl_lan_init(&s,sid+2,0,0)==SL_OK);
     n=wire(p,sid+2,1,8,1);assert(sl_lan_receive(&s,p,n,1)==SL_WAIT && !s.have_input);
-    n=wire(p,sid+2,1,0,1);assert(sl_lan_receive(&s,p,n,10)==SL_OK);
+    n=sl_encode_progress(p,sid+2,1,0,1,(sl_input[]){sample(0)},1);assert(sl_lan_receive(&s,p,n,10)==SL_OK);
     assert(sl_lan_receive(&s,p,n,100)==SL_STALE);
     assert(!sl_lan_expired(&s,109,100));assert(sl_lan_expired(&s,110,100));
 }
 int main(void) {
-    coalesce();
+    progress();coalesce();
     sl_lan s;assert(sl_lan_init(&s,sid,0,0)==SL_OK);
     unsigned forwarded=0; uint8_t p[SL_UDP_MAX],q[SL_UDP_MAX]; size_t n,m;
     for(uint32_t f=0;f<4096;f++) {

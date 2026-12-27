@@ -2,6 +2,7 @@
 #define SUMMERLINK_AUTH_H
 #include "summerlink.h"
 
+#define SL_AUTH_MAGIC "SLN3"
 /* Versioned, authenticated UDP envelope. Crypto implementations are supplied
    by vetted libraries; this code only handles framing and session/replay state.
    Authentication only: game inputs are not encrypted. */

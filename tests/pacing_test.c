@@ -9,7 +9,7 @@ typedef struct {bool valid;unsigned target;uint64_t due;size_t n;uint8_t p[SL_UD
 static flight queue[FLIGHTS];
 static unsigned loss,delivered,late,waits,capped,peak;
 static sl_input sample(unsigned p,uint32_t f) {return (sl_input){(uint16_t)(f*17+p*103),(int8_t)(f%75),(int8_t)(-(int)(f%85))};}
-static void send_window(const sl_game *g,unsigned peer,uint64_t time,unsigned seq) {
+static void send_window(sl_game *g,unsigned peer,uint64_t time,unsigned seq) {
     uint8_t p[SL_UDP_MAX];size_t n=sl_game_inputs(g,p);if(!n)return;
     if(seq%5==0 || (seq%83>=40 && seq%83<=49)) {loss++;return;}
     unsigned used=0,free_slot=FLIGHTS;

@@ -7,7 +7,7 @@
 typedef struct { uint32_t frame; sl_input input; bool valid; } sl_lan_sample;
 typedef struct {
     uint64_t session, last_progress, last_sent, last_time;
-    uint32_t highest;
+    uint32_t highest,peer_progress;
     unsigned remote_player;
     sl_lan_sample samples[SL_WINDOW];
     bool have_input, dirty, sent, failed;

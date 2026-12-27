@@ -9,7 +9,7 @@
 ## Product direction
 
 - **Original hardware:** a removable ESP32-S3 bridge through the existing SummerCart64 USB interface.
-- **Input-only multiplayer:** deterministic local execution with bounded input windows, redundant UDP packets and clear stalls when input is missing.
+- **Input-only multiplayer:** deterministic local execution with peer-acknowledged bounded input windows, redundant UDP packets and clear stalls when input is missing.
 - **Safe cartridge access:** explicit identity/version probes, bounded protocol envelopes, reset handling and conservative uncertainty on interrupted transfers.
 - **No mandatory cloud service:** authenticated local LAN play first; reviewed encrypted remote connectivity and matchmaking will follow.
 - **Local setup:** Wi-Fi credentials, peer, session and shared authentication key are entered over UART at runtime. No credentials are compiled into firmware; explicit local START is required.
@@ -31,10 +31,11 @@
 Linux, a C11 compiler, Make and OpenSSL development headers/library (libcrypto) are required for portable tests:
 
 ```sh
-make test
-make sanitize
+make check
+# Optional cross-library authentication verification: see authentication.md
 ```
 
+- [Product readiness and preflight](docs/readiness.md)
 - [Architecture and multiplayer transport](docs/transport.md)
 - [Session recovery and reliable delivery](docs/session-reliability.md)
 - [USB host adapter and cartridge envelope](docs/usb-host.md)

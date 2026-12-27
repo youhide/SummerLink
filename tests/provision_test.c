@@ -64,7 +64,7 @@ static void fields(void) {
     assert(line(&s,fixture_key,11)==SL_SETUP_ADVANCE && zero(s.line,sizeof s.line));
     assert(!sl_setup_take(&s,&config));
     assert(line(&s,"start",12)==SL_SETUP_INVALID);
-    assert(line(&s,"START",12)==SL_SETUP_AUTHORIZED && sl_setup_take(&s,&config));
+    assert(line(&s,"START",12)==SL_SETUP_AUTHORIZED && !sl_setup_take(&s,NULL) && sl_setup_take(&s,&config));
     assert(config.lan && config.peer_ipv4==0xac1f0102u && config.local_port==1024 && config.peer_port==65535 &&
         config.player==0 && config.session==UINT64_MAX);
     assert(zero(&s.config,sizeof s.config)&&zero(s.line,sizeof s.line));

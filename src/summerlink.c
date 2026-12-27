@@ -93,26 +93,29 @@ sl_result sl_take(sl_lockstep *s, sl_input out[2]) {
     if (slot->present!=3 || slot->frame!=s->next) return SL_WAIT;
     out[0]=slot->input[0]; out[1]=slot->input[1]; slot->present=0; ++s->next; return SL_OK;
 }
-size_t sl_encode(uint8_t out[SL_UDP_MAX], uint64_t sid, unsigned player, uint32_t start, const sl_input *in, size_t n) {
-    if (player>1 || !n || n>SL_WINDOW || n>UINT32_MAX-start) return 0;
-    memcpy(out,"SL01",4); put32(out+4,(uint32_t)(sid>>32)); put32(out+8,(uint32_t)sid);
-    out[12]=(uint8_t)player; out[13]=(uint8_t)n; put32(out+14,start);
+size_t sl_encode_progress(uint8_t out[SL_UDP_MAX], uint64_t sid, unsigned player, uint32_t start,uint32_t progress,const sl_input *in, size_t n) {
+    if (player>1 || !n || n>SL_WINDOW || n>UINT32_MAX-start || progress>start+n) return 0;
+    memcpy(out,SL_INPUT_MAGIC,4); put32(out+4,(uint32_t)(sid>>32)); put32(out+8,(uint32_t)sid);
+    out[12]=(uint8_t)player; out[13]=(uint8_t)n; put32(out+14,start);put32(out+18,progress);
     for (size_t i=0;i<n;++i) {
-        uint8_t *p=out+18+4*i;
+        uint8_t *p=out+SL_INPUT_HEADER+4*i;
         p[0]=(uint8_t)(in[i].buttons>>8); p[1]=(uint8_t)in[i].buttons;
         p[2]=(uint8_t)in[i].x; p[3]=(uint8_t)in[i].y;
     }
-    return 18+4*n;
+    return SL_INPUT_HEADER+4*n;
+}
+size_t sl_encode(uint8_t out[SL_UDP_MAX],uint64_t sid,unsigned player,uint32_t start,const sl_input *in,size_t n) {
+    return sl_encode_progress(out,sid,player,start,0,in,n);
 }
 sl_result sl_decode_inputs(uint64_t session,unsigned expected,const uint8_t *p,size_t n,sl_input_packet *out) {
-    if (n<18 || expected>1 || memcmp(p,"SL01",4) ||
-        p[12]!=expected || !p[13] || p[13]>SL_WINDOW || n!=18u+4u*p[13]) return SL_BAD;
+    if (n<SL_INPUT_HEADER || expected>1 || memcmp(p,SL_INPUT_MAGIC,4) ||
+        p[12]!=expected || !p[13] || p[13]>SL_WINDOW || n!=SL_INPUT_HEADER+4u*p[13]) return SL_BAD;
     if ((((uint64_t)be32(p+4)<<32)|be32(p+8))!=session) return SL_STALE;
-    uint32_t start=be32(p+14);
-    if (p[13]>UINT32_MAX-start) return SL_BAD;
-    sl_input_packet packet={.first=start,.count=p[13],.player=p[12]};
+    uint32_t start=be32(p+14),progress=be32(p+18);
+    if (p[13]>UINT32_MAX-start || progress>start+p[13]) return SL_BAD;
+    sl_input_packet packet={.first=start,.progress=progress,.count=p[13],.player=p[12]};
     for (size_t i=0;i<p[13];++i) {
-        const uint8_t *q=p+18+4*i;
+        const uint8_t *q=p+SL_INPUT_HEADER+4*i;
         int x=q[2], y=q[3]; if (x>127) x-=256; if (y>127) y-=256;
         packet.input[i]=(sl_input){(uint16_t)((q[0]<<8)|q[1]),(int8_t)x,(int8_t)y};
     }

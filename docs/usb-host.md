@@ -42,7 +42,7 @@ PKT + U | payload length (BE32) | datatype | app length (BE24) | ACK
 
 Both the outer and nested lengths are validated before the envelope can reach the application sender. An unrelated datatype or stale/duplicate ACK cannot mark delivery complete. Only a matching SLA1 ACK does. SC64 USB_WRITE does not return an ordinary completion frame, and its asynchronous DATA_FLUSHED notification contains no sequence. Consequently this adapter does **not** blindly issue retries on this path: an unexpected flush, timeout, transfer failure or disconnect enters a failed/uncertain state. The caller must reconcile state and establish a fresh session after reset. The abstract retry protocol from the session layer is valid with live, known receiver state; it is not automatically enabled across uncertain SC64 transactions.
 
-The cooperative game endpoint also validates game-to-bridge SL01 input packets and relays peer input in a control envelope; the high-frequency USB timing budget remains unmeasured. See [cooperative game integration](cooperative-game.md). Session negotiation/authentication and conflict recovery are not implemented. A driver must not expose the encoder to untrusted network input. No physical USB_WRITE has been performed.
+The cooperative game endpoint also validates game-to-bridge SL02 input packets and relays peer input in a control envelope; the high-frequency USB timing budget remains unmeasured. See [cooperative game integration](cooperative-game.md). The product LAN wrapper authenticates its peer and rejects replay before application input; game-build negotiation and physical fault recovery are not yet verified. A driver must not expose the encoder to untrusted network input. No physical USB_WRITE has been performed.
 
 ## Linux validation
 
@@ -50,12 +50,12 @@ Linux GCC 14.2.0 with C11 warnings-as-errors, ASan and UBSan; all portable test 
 
 ```
 Malformed/truncated descriptor cases rejected: 75
-Successful read-only probe commands: 10; application messages: 1024; mock FTDI packets: 5136; stale host callbacks: 58
+Successful read-only probe commands: 10; application messages: 1024; mock FTDI packets: 5137; stale host callbacks: 58
 Discard, short OUT, timeout and disconnect blocked without replay
 PASS
 ```
 
-The descriptor mutation tests exercise every truncated prefix, missing or malformed lengths, unsupported interfaces and alternate settings, wrong vendor identity, endpoint duplication/type/direction and invalid packet size. A second valid fixture selects different endpoints and 16/32-byte packet sizes. The adapter test generates the reset requests, probes a mock identity/version, and sends 1,024 maximum-size control envelopes to the actual application receiver logic. ACKs arrive both before and after OUT completion; duplicates and unrelated datatypes are injected. Stale callbacks, wrong identifier, SC64 error response, malformed FTDI status framing, G discard, partial transfer, timeout and detach are independently exercised. The 5,136 packet count reflects synthetic input fragments, not on-wire observed USB traffic.
+The descriptor mutation tests exercise every truncated prefix, missing or malformed lengths, unsupported interfaces and alternate settings, wrong vendor identity, endpoint duplication/type/direction and invalid packet size. A second valid fixture selects different endpoints and 16/32-byte packet sizes. The adapter test generates the reset requests, probes a mock identity/version, and sends 1,024 maximum-size control envelopes to the actual application receiver logic. ACKs arrive both before and after OUT completion; duplicates and unrelated datatypes are injected. Stale callbacks, wrong identifier, SC64 error response, malformed FTDI status framing, G discard, partial transfer, timeout and detach are independently exercised. The 5,137 packet count reflects synthetic input fragments, not on-wire observed USB traffic.
 
 ## References
 

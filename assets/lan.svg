@@ -9,9 +9,9 @@
 </g>
 <g font-size="16" text-anchor="middle" font-weight="bold">
 <text x="109" y="130">N64 · P0</text><text x="109" y="154" font-size="12" fill="#b7ccdc">SC64 + game</text><text x="109" y="174" font-size="12">Tick N</text>
-<text x="292" y="130">ESP32-S3</text><text x="292" y="154" font-size="12" fill="#b7ccdc">USB host</text><text x="292" y="174" font-size="12">8-frame cache</text>
-<text x="480" y="130">Trusted LAN</text><text x="480" y="154" font-size="12" fill="#b7ccdc">UDP input windows</text><text x="480" y="174" font-size="12">No video stream</text>
-<text x="668" y="130">ESP32-S3</text><text x="668" y="154" font-size="12" fill="#b7ccdc">USB host</text><text x="668" y="174" font-size="12">8-frame cache</text>
+<text x="292" y="130">ESP32-S3</text><text x="292" y="154" font-size="12" fill="#b7ccdc">USB host</text><text x="292" y="174" font-size="12">8-frame ACK-bound cache</text>
+<text x="480" y="130">Trusted LAN</text><text x="480" y="154" font-size="12" fill="#b7ccdc">SLN3 authenticated UDP</text><text x="480" y="174" font-size="12">No video stream</text>
+<text x="668" y="130">ESP32-S3</text><text x="668" y="154" font-size="12" fill="#b7ccdc">USB host</text><text x="668" y="174" font-size="12">8-frame ACK-bound cache</text>
 <text x="851" y="130">N64 · P1</text><text x="851" y="154" font-size="12" fill="#b7ccdc">SC64 + game</text><text x="851" y="174" font-size="12">Tick N</text>
 </g>
 <rect x="32" y="220" width="896" height="72" rx="12" fill="#263c50"/>

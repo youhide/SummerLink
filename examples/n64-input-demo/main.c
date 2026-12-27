@@ -34,7 +34,7 @@ static void draw(void) {
     uint32_t cyan=graphics_make_color(72,210,209,255),orange=graphics_make_color(255,167,83,255);
     graphics_fill_screen(surface,dark);
     graphics_set_color(white,dark);
-    graphics_draw_text(surface,12,12,"SUMMERLINK | LAN INPUT");
+    graphics_draw_text(surface,12,12,"SUMMERLINK " SL_PROTOCOL_LABEL);
     char text[48];
     snprintf(text,sizeof text,"P%u  tick %" PRIu32,game.player+1,game.lockstep.next);
     graphics_draw_text(surface,12,28,text);

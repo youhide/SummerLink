@@ -4,13 +4,13 @@ SummerLink keeps the game simulation local. Both cooperating games have a shared
 
 ## Input path
 
-1. The game captures sequential local samples on a separate clock, with two-frame local lookahead and a fixed eight-frame bound. A second sample cannot replace captured input.
-2. The game emits a bounded SL01 window with up to eight recent samples. The game can resend the same window while waiting.
+1. The game captures sequential local samples on a separate clock, with two-frame local lookahead and a fixed eight-frame bound against local execution and peer-consumed progress. A second sample cannot replace captured input.
+2. The game emits a bounded SL02 window with up to eight samples and cumulative consumed-frame progress; unconsumed local samples cannot be dropped simply because the other direction advances. The game can resend the same window while waiting.
 3. The SC64 bridge receives PKT U with the configured application datatype and validates player, session, counter, length and message format. A one-packet mailbox bounds memory; if occupied, further game input is dropped and the redundant window may be sent again.
-4. The LAN transport authenticates the SL01 envelope via HMAC-SHA256 and forwards it to the authenticated remote bridge. The portable end-to-end harness uses real UDP sockets, and the official ESP-IDF firmware now wires the same bounded routing logic into a trusted-LAN UDP socket.
-5. The remote bridge wraps SL01 in the acknowledged control envelope and SC64 CMD U. The cooperating game passes it to `sl_game_remote`, which accepts only peer input for that session and acknowledges accepted control messages. The game advances via `sl_game_tick` only after both inputs exist.
+4. The LAN transport authenticates the SL02 envelope via HMAC-SHA256 and forwards it to the authenticated remote bridge. The portable end-to-end harness uses real UDP sockets, and the official ESP-IDF firmware now wires the same bounded routing logic into a trusted-LAN UDP socket.
+5. The remote bridge wraps SL02 in the acknowledged control envelope and SC64 CMD U. The cooperating game passes it to `sl_game_remote`, which accepts only peer input for that session and acknowledges accepted control messages. The game advances via `sl_game_tick` only after both inputs exist.
 
-This initial control-envelope integration is correctness-oriented. A separate low-latency USB frame channel, adaptive input delay, real-hardware timing, acknowledgments/retransmission policy for tick input, and reviewed game-build identity/Internet session setup are needed before claiming real-world multiplayer performance. The fixed window avoids speculative advancement on original N64 hardware.
+This initial control-envelope integration is correctness-oriented. A separate low-latency USB frame channel, adaptive input delay, real-hardware timing, physical input scheduling refinements and reviewed game-build identity/Internet session setup are needed before claiming real-world multiplayer performance. The fixed window avoids speculative advancement on original N64 hardware.
 
 ## Original N64 demo source
 
@@ -36,6 +36,8 @@ Authenticated control packets: 4; forged datagrams rejected: 16; replays rejecte
 PASS
 ```
 
-All nine portable transport, session, host, cooperative-game, LAN relay, cartridge-service, pacing, provisioning and authentication test suites pass under GCC 14.2.0 and ASan/UBSan. The deterministic loopback test is not a measurement of Wi-Fi or N64 timing, and the ESP32-S3 LAN-enabled cross-build is not a physical test. The default firmware disables the USB and LAN paths.
+All ten portable transport, session, host, cooperative-game, LAN relay, cartridge-service, pacing, provisioning, authentication and progress-retention test suites pass under GCC 14.2.0 and ASan/UBSan. The deterministic loopback test is not a measurement of Wi-Fi or N64 timing, and the ESP32-S3 LAN-enabled cross-build is not a physical test. The default firmware disables the USB and LAN paths.
 
 The LAN coalescer also verifies 4,096 merged input windows and suppresses 4,096 duplicate windows, with eight fixed cache slots. Reordered data, gap fill, wrong sessions/players, truncation, conflicting inputs and idle expiry are covered.
+
+See [readiness and preflight](readiness.md) for the matching-protocol build gate. The obsolete SL01 input format and SLN2 network wrapper are rejected; the current demo and bridge use SL02/SLN3.

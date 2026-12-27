@@ -169,8 +169,11 @@ static void host(void) {
     reset(&h,&now);probes(&h,&now);
     assert(sl_host_prepare_game(&h,46,2,0)==SL_OK);
     uint8_t initial[SL_UDP_MAX];sl_input initial_inputs[3]={{1,2,3},{4,5,6},{7,8,9}};
-    size_t initial_len=sl_encode(initial,46,0,0,initial_inputs,3);
+    size_t initial_len=sl_encode_progress(initial,46,0,0,1,initial_inputs,3);
     uint8_t game_packet[12+SL_UDP_MAX]={'P','K','T','U',0,0,0,(uint8_t)(4+initial_len),2,0,0,(uint8_t)initial_len};
+    memcpy(game_packet+12,initial,initial_len);input(&h,now,game_packet,12+initial_len);
+    assert(!sl_host_game_ready(&h)); /* Initial session has not consumed any tick. */
+    initial_len=sl_encode(initial,46,0,0,initial_inputs,3);
     memcpy(game_packet+12,initial,initial_len);input(&h,now,game_packet,12+initial_len);
     assert(sl_host_game_ready(&h) && sl_host_arm_game(&h,46,2,0)==SL_OK);
     uint8_t forwarded[SL_UDP_MAX];size_t forwarded_len;

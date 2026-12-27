@@ -45,7 +45,10 @@ sl_result sl_lan_receive(sl_lan *s,const uint8_t *p,size_t n,uint64_t now) {
     }
     if(!s->have_input || latest>s->highest) changed=true;
     s->highest=latest;s->have_input=true;
-    if(changed) {s->dirty=true;s->last_progress=now;}
+    if(packet.progress>s->peer_progress) {
+        s->peer_progress=packet.progress;changed=true;s->last_progress=now;
+    }
+    if(changed)s->dirty=true;
     return changed?SL_OK:SL_STALE;
 }
 sl_result sl_lan_next(sl_lan *s,uint64_t now,uint32_t resend,uint8_t out[SL_UDP_MAX],size_t *len) {
@@ -59,7 +62,7 @@ sl_result sl_lan_next(sl_lan *s,uint64_t now,uint32_t resend,uint8_t out[SL_UDP_
     }
     sl_input in[SL_WINDOW];
     for(unsigned i=0;i<count;i++) in[i]=s->samples[(first+i)%SL_WINDOW].input;
-    *len=sl_encode(out,s->session,s->remote_player,first,in,count);
+    *len=sl_encode_progress(out,s->session,s->remote_player,first,s->peer_progress,in,count);
     return *len?SL_OK:SL_BAD;
 }
 void sl_lan_sent(sl_lan *s,uint64_t now) {

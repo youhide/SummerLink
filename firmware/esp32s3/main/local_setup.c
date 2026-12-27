@@ -57,7 +57,7 @@ bool sl_local_setup(bool enable_lan,sl_runtime_config *result) {
     uart_ready=true;
     (void)uart_flush_input(UART_NUM_0);
     sl_setup setup;sl_setup_init(&setup,enable_lan,(uint64_t)esp_timer_get_time()/1000u);
-    printf("\nSummerLink local setup (UART0, 115200 8N1).\n"
+    printf("\nSummerLink " SL_PROTOCOL_LABEL " local setup (UART0, 115200 8N1).\n"
            "Turn off terminal local echo. Input is never echoed by this firmware.\n"
            "Control-C aborts; timeout is five minutes. No hardware host starts until START.\n");
     prompt(setup.field,enable_lan);

@@ -56,6 +56,15 @@ static void exchange(const sl_crypto *ca,const sl_crypto *cb) {
     uint8_t raw[SL_UDP_MAX],output[SL_AUTH_MAX];size_t n=sl_encode(raw,sid,0,0,(sl_input[]){{1,2,3}},1),out;
     assert(sl_auth_input(&a,0,raw,n,output,&out)==SL_WAIT);
     handshake(&a,&b,0,&old_hello,&old_proof);
+    /* An established session cannot be replaced by a rebooted peer, even
+       when that peer still knows the old shared key and session ID. */
+    sl_auth rebooted;assert(sl_auth_init(&rebooted,cb,sid,1,key,nc,50)==SL_OK);
+    wire reboot_hello=control(&rebooted,50,1);
+    assert(receive(&a,51,&reboot_hello)==SL_STALE && a.established && !memcmp(a.peer,nb,sizeof nb));
+    sl_auth_clear(&rebooted);
+    wire legacy=old_hello;memcpy(legacy.p,"SLN2",4);
+    assert(ca->hmac(key,legacy.p,legacy.n-SL_AUTH_TAG,legacy.p+legacy.n-SL_AUTH_TAG));
+    assert(receive(&b,52,&legacy)==SL_BAD && b.established);
     wire first=data(&a,60,0);uint64_t previous=b.last_data;
     wire forged=first;forged.p[SL_AUTH_HEADER+2]^=1;
     assert(receive(&b,61,&forged)==SL_BAD && b.last_data==previous && b.rx_high==0);
@@ -65,6 +74,9 @@ static void exchange(const sl_crypto *ca,const sl_crypto *cb) {
     assert(receive(&a,65,&first)==SL_STALE); /* reflected direction */
     /* Even a packet signed by the authorized peer must carry valid inner role/session. */
     forged=first;forged.p[SL_AUTH_HEADER+12]=1;
+    assert(ca->hmac(key,forged.p,forged.n-SL_AUTH_TAG,forged.p+forged.n-SL_AUTH_TAG));
+    assert(receive(&b,65,&forged)==SL_BAD&&b.rx_high==0);
+    forged=first;memcpy(forged.p+SL_AUTH_HEADER,"SL01",4);
     assert(ca->hmac(key,forged.p,forged.n-SL_AUTH_TAG,forged.p+forged.n-SL_AUTH_TAG));
     assert(receive(&b,65,&forged)==SL_BAD&&b.rx_high==0);
     assert(receive(&b,66,&first)==SL_OK&&b.rx_high==1);
@@ -93,9 +105,19 @@ static void exchange(const sl_crypto *ca,const sl_crypto *cb) {
     assert(sl_auth_expired(&b,21000,15000,5000));
     sl_auth_clear(&a);sl_auth_clear(&b);
     for(unsigned i=0;i<SL_AUTH_KEY;i++)assert(!a.key[i]&&!b.key[i]);
+    /* Both peers explicitly establish a fresh session after stopping. */
+    uint8_t new_key[SL_AUTH_KEY];memcpy(new_key,key,sizeof new_key);new_key[0]^=0x80;
+    assert(sl_auth_init(&a,ca,sid+1,0,new_key,na,22000)==SL_OK);
+    assert(sl_auth_init(&b,cb,sid+1,1,new_key,nc,22000)==SL_OK);
+    assert(receive(&b,22000,&first)==SL_STALE);
+    handshake(&a,&b,22000,NULL,NULL);
+    assert(sl_auth_expired(&a,22051,0,5000)&&a.failed);
+    for(unsigned i=0;i<SL_AUTH_KEY;i++)assert(!a.key[i]);
+    sl_auth_clear(&b);
 }
 static void invalid_and_liveness(void) {
     sl_auth a,b;uint8_t same[SL_AUTH_KEY]={0},zero[SL_AUTH_NONCE]={0};
+    assert(sl_auth_init(&a,&sl_test_openssl,sid,0,NULL,na,0)==SL_BAD);
     assert(sl_auth_init(&a,&sl_test_openssl,sid,0,same,na,0)==SL_BAD);
     assert(sl_auth_init(&a,&sl_test_openssl,sid,0,key,zero,0)==SL_BAD);
     assert(sl_auth_init(&a,&sl_test_openssl,sid,0,key,na,0)==SL_OK);
@@ -132,6 +154,6 @@ int main(void) {
     assert(x.n==y.n&&!memcmp(x.p,y.p,x.n));
     puts("OpenSSL and official ESP-IDF Mbed TLS: RFC 4231 vector, identical wire HMAC and bidirectional interoperability");
 #endif
-    puts("Handshake loss, fresh challenges, forged/session/direction/nonce rejection, 64-packet replay window and liveness verified\nPASS");
+    puts("Handshake loss, fresh challenges, forged/session/direction/nonce rejection, peer reboot and legacy-version rejection, 64-packet replay window and liveness verified\nPASS");
     return 0;
 }
