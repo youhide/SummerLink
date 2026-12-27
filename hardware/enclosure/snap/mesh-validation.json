@@ -1,0 +1,104 @@
+{
+  "SummerLink-snap-base-57x28.stl": {
+    "triangles": 1260,
+    "watertight": true,
+    "printable_shells": 1,
+    "dimensions_mm": [
+      35.6,
+      65.1,
+      12.1
+    ],
+    "volume_mm3": 7762.305
+  },
+  "SummerLink-snap-base-63.5x28.stl": {
+    "triangles": 1260,
+    "watertight": true,
+    "printable_shells": 1,
+    "dimensions_mm": [
+      35.6,
+      71.6,
+      12.1
+    ],
+    "volume_mm3": 8461.445
+  },
+  "SummerLink-snap-fit-coupon-57x28.stl": {
+    "triangles": 92,
+    "watertight": true,
+    "printable_shells": 1,
+    "dimensions_mm": [
+      35.6,
+      8.0,
+      12.1
+    ],
+    "volume_mm3": 965.96
+  },
+  "SummerLink-snap-fit-coupon-63.5x28.stl": {
+    "triangles": 92,
+    "watertight": true,
+    "printable_shells": 1,
+    "dimensions_mm": [
+      35.6,
+      8.0,
+      12.1
+    ],
+    "volume_mm3": 965.96
+  },
+  "SummerLink-snap-latch-coupon-57x28.stl": {
+    "triangles": 208,
+    "watertight": true,
+    "printable_shells": 2,
+    "dimensions_mm": [
+      85.65,
+      21.62,
+      12.1
+    ],
+    "volume_mm3": 2429.164
+  },
+  "SummerLink-snap-latch-coupon-63.5x28.stl": {
+    "triangles": 208,
+    "watertight": true,
+    "printable_shells": 2,
+    "dimensions_mm": [
+      85.65,
+      22.66,
+      12.1
+    ],
+    "volume_mm3": 2429.164
+  },
+  "SummerLink-snap-lid-57x28.stl": {
+    "triangles": 2564,
+    "watertight": true,
+    "printable_shells": 1,
+    "dimensions_mm": [
+      39.9,
+      65.1,
+      11.0
+    ],
+    "volume_mm3": 4894.785
+  },
+  "SummerLink-snap-lid-63.5x28.stl": {
+    "triangles": 2564,
+    "watertight": true,
+    "printable_shells": 1,
+    "dimensions_mm": [
+      39.9,
+      71.6,
+      11.0
+    ],
+    "volume_mm3": 5367.303
+  },
+  "SummerLink-snap-plate-57x28.3mf": {
+    "triangles": 3824,
+    "vertices": 1894,
+    "units": "millimeter",
+    "printable_shells": 2,
+    "gap_mm": 11.15
+  },
+  "SummerLink-snap-plate-63.5x28.3mf": {
+    "triangles": 3824,
+    "vertices": 1894,
+    "units": "millimeter",
+    "printable_shells": 2,
+    "gap_mm": 11.15
+  }
+}
