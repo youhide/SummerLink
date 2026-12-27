@@ -26,7 +26,8 @@ typedef struct {
     uint8_t out[SL_HOST_OUT_MAX];
     size_t out_len;
     bool out_pending, awaiting_response;
-    bool game_enabled, input_pending;
+    bool game_prepared, game_ready, game_enabled, input_pending;
+    uint64_t prepared_session;
     unsigned local_player;
     uint8_t input_packet[SL_UDP_MAX];
     size_t input_length;
@@ -45,6 +46,10 @@ sl_result sl_host_tick(sl_host *,uint64_t epoch,uint64_t now);
 /* Explicit local opt-in for a cooperating application; session identity must be
    negotiated by the caller. Datatype is not globally allocated. */
 sl_result sl_host_arm_app(sl_host *,uint64_t session,uint8_t datatype);
+/* Preparing a session stays read-only. Arming requires a matching original
+   game input packet observed after the identity probe. */
+sl_result sl_host_prepare_game(sl_host *,uint64_t session,uint8_t datatype,unsigned local_player);
+bool sl_host_game_ready(const sl_host *);
 sl_result sl_host_arm_game(sl_host *,uint64_t session,uint8_t datatype,unsigned local_player);
 sl_result sl_host_take_input(sl_host *,uint8_t out[SL_UDP_MAX],size_t *);
 sl_result sl_host_queue_app(sl_host *,const uint8_t *,size_t);

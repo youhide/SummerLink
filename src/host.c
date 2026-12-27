@@ -37,7 +37,7 @@ sl_result sl_usb_describe(const uint8_t *d,size_t dn,const uint8_t *c,size_t cn,
 
 static sl_result fault(sl_host *h) {
     sl_timeout(&h->stream); sl_hs_disconnect(&h->handshake); sl_app_disconnect(&h->app);
-    h->out_pending=h->awaiting_response=false; h->input_pending=false; h->game_enabled=false; h->state=SL_HOST_FAULT; return SL_BAD;
+    h->out_pending=h->awaiting_response=false; h->input_pending=false; h->game_enabled=h->game_prepared=h->game_ready=false; h->state=SL_HOST_FAULT; return SL_BAD;
 }
 static sl_result active_epoch(sl_host *h,uint64_t epoch) {
     return h->epoch==epoch && h->state!=SL_HOST_OFFLINE && h->state!=SL_HOST_FAULT ? SL_OK:SL_STALE;
@@ -125,7 +125,17 @@ static bool frame(void *ctx,sl_kind k,uint8_t id,const uint8_t *p,size_t n) {
         h->awaiting_response=false; return true;
     }
     if(id=='G') return false; /* Uncorrelated discard: fail closed. */
-    if(id!='U' || h->state!=SL_HOST_APP || p[0]!=h->datatype) return true;
+    if(id!='U') return true;
+    if(h->state==SL_HOST_READ_ONLY && h->game_prepared && p[0]==h->datatype && n>=8 && !memcmp(p+4,"SL01",4)) {
+        sl_input_packet packet;
+        if(sl_decode_inputs(h->prepared_session,h->local_player,p+4,n-4,&packet)==SL_OK &&
+            packet.first==0 && packet.count==1) {
+            h->game_ready=true;
+            if(!h->input_pending) {memcpy(h->input_packet,p+4,n-4);h->input_length=n-4;h->input_pending=true;}
+        }
+        return true;
+    }
+    if(h->state!=SL_HOST_APP || p[0]!=h->datatype) return true;
     if(n<4) return false;
     if(h->game_enabled && n>=8 && !memcmp(p+4,"SL01",4)) {
         sl_input_packet packet;
@@ -156,8 +166,18 @@ sl_result sl_host_arm_app(sl_host *h,uint64_t session,uint8_t datatype) {
        !session || session==h->app.session) return SL_BAD;
     sl_app_sender_init(&h->app,session); h->datatype=datatype; h->state=SL_HOST_APP; return SL_OK;
 }
+sl_result sl_host_prepare_game(sl_host *h,uint64_t session,uint8_t datatype,unsigned player) {
+    if(h->state!=SL_HOST_READ_ONLY || h->out_pending || h->awaiting_response ||
+       !session || session==h->app.session || player>1 || h->game_prepared) return SL_BAD;
+    h->prepared_session=session;h->datatype=datatype;h->local_player=player;h->game_prepared=true;
+    return SL_OK;
+}
+bool sl_host_game_ready(const sl_host *h) {
+    return h->state==SL_HOST_READ_ONLY && h->game_prepared && h->game_ready;
+}
 sl_result sl_host_arm_game(sl_host *h,uint64_t session,uint8_t datatype,unsigned player) {
-    if(player>1) return SL_BAD;
+    if(!sl_host_game_ready(h) || session!=h->prepared_session || datatype!=h->datatype || player!=h->local_player)
+        return SL_BAD;
     sl_result r=sl_host_arm_app(h,session,datatype);
     if(r==SL_OK) { h->local_player=player; h->game_enabled=true; }
     return r;

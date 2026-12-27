@@ -4,7 +4,7 @@
 
 ## Scope
 
-The portable C11 host adapter connects the transport and session layers into one asynchronous USB-host state machine. It generates validated operations without including vendor SDK headers or performing USB I/O. The separate ESP-IDF binding implements the read-only path and has been cross-built offline. All descriptors, control completions, bulk transfers and the N64 application in this implementation are synthetic Linux fixtures. No connected hardware has been used.
+The portable C11 host adapter connects the transport and session layers into one asynchronous USB-host state machine. It generates validated operations without including vendor SDK headers or performing USB I/O. The official ESP-IDF binding implements the read-only probe and explicitly gated LAN application path; both remain untested on hardware. All descriptors, control completions, bulk transfers and the N64 application in this implementation are synthetic Linux fixtures. No connected hardware has been used.
 
 ### Enumeration gate
 
@@ -42,7 +42,7 @@ PKT + U | payload length (BE32) | datatype | app length (BE24) | ACK
 
 Both the outer and nested lengths are validated before the envelope can reach the application sender. An unrelated datatype or stale/duplicate ACK cannot mark delivery complete. Only a matching SLA1 ACK does. SC64 USB_WRITE does not return an ordinary completion frame, and its asynchronous DATA_FLUSHED notification contains no sequence. Consequently this adapter does **not** blindly issue retries on this path: an unexpected flush, timeout, transfer failure or disconnect enters a failed/uncertain state. The caller must reconcile state and establish a fresh session after reset. The abstract retry protocol from the session layer is valid with live, known receiver state; it is not automatically enabled across uncertain SC64 transactions.
 
-The cooperative game endpoint also validates game-to-bridge SL01 input packets and relays peer input in a control envelope; fast USB tick transport remains separate. See [cooperative game integration](cooperative-game.md). Session negotiation/authentication and conflict recovery are not implemented. A driver must not expose the encoder to untrusted network input. No physical USB_WRITE has been performed.
+The cooperative game endpoint also validates game-to-bridge SL01 input packets and relays peer input in a control envelope; the high-frequency USB timing budget remains unmeasured. See [cooperative game integration](cooperative-game.md). Session negotiation/authentication and conflict recovery are not implemented. A driver must not expose the encoder to untrusted network input. No physical USB_WRITE has been performed.
 
 ## Linux validation
 

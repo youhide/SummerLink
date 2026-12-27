@@ -37,6 +37,7 @@ int main(void) {
         for(;;) {}
     }
     for(;;) {
+        if(game.failed) {draw(true);continue;}
         /* Poll the cooperative bridge envelope before attempting outbound
            messages; libdragon USB does not write while data is unread. */
         unsigned long header=usb_poll();
@@ -46,7 +47,10 @@ int main(void) {
                 uint8_t wire[SL_APP_WIRE],ack[SL_APP_HEADER];
                 usb_read(wire,(int)n); usb_purge();
                 sl_result r=sl_game_remote(&game,wire,n,ack);
-                if(r==SL_OK) usb_write(DATATYPE_RAWBINARY,ack,sizeof ack);
+                if(r==SL_OK) {
+                    usb_write(DATATYPE_RAWBINARY,ack,sizeof ack);
+                    if(usb_timedout()) game.failed=true; /* ACK delivery uncertain. */
+                }
                 else if(r==SL_BAD || r==SL_CONFLICT) game.failed=true;
             } else usb_purge();
         }

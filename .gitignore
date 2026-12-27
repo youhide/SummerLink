@@ -5,3 +5,4 @@ firmware/esp32s3/sdkconfig*
 *.elf
 *.bin
 *.map
+firmware/esp32s3/build*/

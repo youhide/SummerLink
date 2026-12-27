@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="322" viewBox="0 0 960 322" role="img" aria-label="SummerLink trusted LAN game input routing">
+<rect width="960" height="322" rx="22" fill="#111b2c"/>
+<g font-family="system-ui,sans-serif" fill="#e9efff">
+<text x="32" y="44" font-size="26" font-weight="bold">Two original consoles · one synchronized game</text>
+<text x="32" y="72" font-size="14" fill="#a7bad5">Game inputs travel over the LAN; both consoles execute locally.</text>
+<g fill="#20364a" stroke="#64e1bd" stroke-width="2">
+<rect x="32" y="100" width="154" height="96" rx="12"/><rect x="215" y="100" width="154" height="96" rx="12"/><rect x="398" y="100" width="164" height="96" rx="12"/><rect x="591" y="100" width="154" height="96" rx="12"/><rect x="774" y="100" width="154" height="96" rx="12"/>
+<path d="M186 146h29m154 0h29m164 0h29m154 0h29" fill="none"/>
+</g>
+<g font-size="16" text-anchor="middle" font-weight="bold">
+<text x="109" y="130">N64 · P0</text><text x="109" y="154" font-size="12" fill="#b7ccdc">SC64 + game</text><text x="109" y="174" font-size="12">Tick N</text>
+<text x="292" y="130">ESP32-S3</text><text x="292" y="154" font-size="12" fill="#b7ccdc">USB host</text><text x="292" y="174" font-size="12">8-frame cache</text>
+<text x="480" y="130">Trusted LAN</text><text x="480" y="154" font-size="12" fill="#b7ccdc">UDP input windows</text><text x="480" y="174" font-size="12">No video stream</text>
+<text x="668" y="130">ESP32-S3</text><text x="668" y="154" font-size="12" fill="#b7ccdc">USB host</text><text x="668" y="174" font-size="12">8-frame cache</text>
+<text x="851" y="130">N64 · P1</text><text x="851" y="154" font-size="12" fill="#b7ccdc">SC64 + game</text><text x="851" y="174" font-size="12">Tick N</text>
+</g>
+<rect x="32" y="220" width="896" height="72" rx="12" fill="#263c50"/>
+<text x="52" y="246" font-size="15" font-weight="bold" fill="#64e1bd">✓ Linux multiplayer path · ✓ Official ESP32-S3 build · ✓ Original N64 demo builds</text>
+<text x="52" y="270" font-size="13" fill="#b7ccdc">Physical USB, Wi-Fi and console execution pending. Firmware USB host and LAN disabled by default.</text>
+</g>
+</svg>

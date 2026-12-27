@@ -1,3 +1,4 @@
+#include "sdkconfig.h"
 #include <string.h>
 #include <inttypes.h>
 #include "esp_err.h"
@@ -8,6 +9,7 @@
 #include "freertos/task.h"
 #include "usb/usb_host.h"
 #include "host.h"
+#include "wifi_lan.h"
 
 static const char *TAG="summerlink";
 typedef struct {
@@ -25,6 +27,7 @@ static void le16(uint8_t *p,uint16_t v) { p[0]=(uint8_t)v; p[1]=(uint8_t)(v>>8);
 
 static void close_path(bridge *s) {
     if(!s->closing) {
+        sl_wifi_end();
         sl_host_detach(&s->host);
         s->closing=true;
         ESP_LOGW(TAG,"USB path closed; no automatic command replay");
@@ -160,6 +163,18 @@ static void process(bridge *s) {
             (unsigned)((v[0]<<8)|v[1]),(unsigned)((v[2]<<8)|v[3]),
             ((uint32_t)v[4]<<24)|((uint32_t)v[5]<<16)|((uint32_t)v[6]<<8)|v[7]);
     }
+#if CONFIG_SUMMERLINK_ENABLE_LAN
+    if(s->host.state==SL_HOST_READ_ONLY && s->reported && !s->out_busy) {
+        sl_wifi_status status=sl_wifi_status_at(now);
+        if(status==SL_WIFI_FAILED) close_path(s);
+        else if(!s->host.game_prepared &&
+            sl_host_prepare_game(&s->host,CONFIG_SUMMERLINK_SESSION,2,CONFIG_SUMMERLINK_PLAYER)!=SL_OK)
+            close_path(s);
+        else if(status==SL_WIFI_READY && sl_host_game_ready(&s->host) && !sl_wifi_arm(&s->host,now))
+            close_path(s);
+    }
+    if(s->host.state==SL_HOST_APP && !sl_wifi_pump(&s->host,now)) close_path(s);
+#endif
 }
 static void host_library_task(void *arg) {
     (void)arg;
@@ -174,6 +189,9 @@ void app_main(void) {
     /* Keep the USB adapter compiled even in the disabled default. */
     return;
 #endif
+#if CONFIG_SUMMERLINK_ENABLE_LAN
+    if(!sl_wifi_init()) { ESP_LOGE(TAG,"LAN initialization failed"); return; }
+#endif
     sl_host_init(&b.host);
     const usb_host_config_t cfg={.skip_phy_setup=false,.root_port_unpowered=false,.intr_flags=ESP_INTR_FLAG_LEVEL1};
     ESP_ERROR_CHECK(usb_host_install(&cfg));
@@ -185,7 +203,8 @@ void app_main(void) {
     ESP_ERROR_CHECK(usb_host_client_register(&client_cfg,&b.client));
     for(;;) {
         /* Library callbacks and state-machine actions are serialized on this task. */
-        esp_err_t err=usb_host_client_handle_events(b.client,pdMS_TO_TICKS(10));
+        TickType_t poll=pdMS_TO_TICKS(1);
+        esp_err_t err=usb_host_client_handle_events(b.client,poll?poll:1);
         if(err!=ESP_OK && err!=ESP_ERR_TIMEOUT) {
             ESP_LOGE(TAG,"USB client error: %s",esp_err_to_name(err)); close_path(&b);
         }

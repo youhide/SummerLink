@@ -4,7 +4,7 @@
 
 **Connect original Nintendo 64 hardware to multiplayer over Wi-Fi.** SummerLink is an ESP32-S3 USB-host bridge for SummerCart64, designed to keep game execution on the real console and exchange controller inputs instead of video. RetroAchievements and cloud saves are planned extensions.
 
-> Under development. The transport and cooperative multiplayer logic are tested on Linux; the ESP32-S3 USB probe firmware cross-compiles with official ESP-IDF. No physical SummerCart64, ESP32 or Nintendo 64 has been connected or programmed. Retail games need explicit, game-specific integration; universal online compatibility is not claimed.
+> Under development. The transport and cooperative multiplayer logic are tested on Linux; the ESP32-S3 LAN firmware and both original N64 demo player builds cross-compile with official toolchains. No physical SummerCart64, ESP32 or Nintendo 64 has been connected or programmed. Retail games need explicit, game-specific integration; universal online compatibility is not claimed.
 
 ## Product direction
 
@@ -21,8 +21,8 @@
 | Bounded UDP input-only lockstep | Linux loopback verified |
 | Reliable application control and retry handling | Linux verified |
 | Descriptor-gated USB host adapter | Linux verified |
-| ESP32-S3 USB probe firmware | Official ESP-IDF cross-build verified; hardware pending |
-| Cooperating N64 game integration | Portable game endpoint and original demo source; N64 build pending |
+| ESP32-S3 USB + trusted-LAN UDP firmware | Official ESP-IDF cross-build verified; hardware pending |
+| Cooperating N64 game integration | Portable endpoint verified; both original demo ROM builds verified offline |
 | Internet matchmaking, RetroAchievements, cloud saves | Planned |
 
 ## Developer setup
@@ -39,6 +39,8 @@ make sanitize
 - [USB host adapter and cartridge envelope](docs/usb-host.md)
 - [ESP32-S3 firmware setup and troubleshooting](docs/firmware.md)
 - [Cooperative game integration and original N64 demo](docs/cooperative-game.md)
+
+![Trusted-LAN multiplayer path](assets/lan.svg)
 
 ![USB host adapter readiness gates](assets/host.svg)
 

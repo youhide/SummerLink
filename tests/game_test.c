@@ -1,5 +1,6 @@
 #include "game.h"
 #include "host.h"
+#include "lan.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -26,6 +27,7 @@ static void cart(sl_host *h,const uint8_t *p,size_t n) {
     uint8_t pkt[12+SL_APP_WIRE]={'P','K','T','U',0,0,0,(uint8_t)(4+n),2,0,0,(uint8_t)n};
     memcpy(pkt+12,p,n); packet(h,pkt,12+n);
 }
+static sl_input sample(unsigned player,uint32_t frame);
 static void open_host(sl_host *h,unsigned player) {
     sl_host_init(h); assert(sl_host_attach(h,dev,sizeof dev,cfg,sizeof cfg,now,100)==SL_OK);
     while(h->state==SL_HOST_RESET) {
@@ -41,6 +43,17 @@ static void open_host(sl_host *h,unsigned player) {
     assert(sl_host_next_out(h,h->epoch,now,100,&token,&p,&n)==SL_OK && p[3]=='V');
     uint8_t ver[]={'C','M','P','V',0,0,0,8,0,2,0,0,0,0,0,1}; packet(h,ver,sizeof ver);
     assert(sl_host_out_done(h,h->epoch,token,now,true,n)==SL_OK);
+    assert(sl_host_prepare_game(h,sid,2,player)==SL_OK);
+    assert(!sl_host_game_ready(h) && sl_host_arm_game(h,sid,2,player)==SL_BAD);
+    uint8_t initial[SL_UDP_MAX];sl_input in=sample(player,0);
+    size_t len=sl_encode(initial,sid+1,player,0,&in,1);
+    cart(h,initial,len); assert(!sl_host_game_ready(h));
+    len=sl_encode(initial,sid,1-player,0,&in,1);
+    cart(h,initial,len); assert(!sl_host_game_ready(h));
+    len=sl_encode(initial,sid,player,1,&in,1);
+    cart(h,initial,len); assert(!sl_host_game_ready(h));
+    len=sl_encode(initial,sid,player,0,&in,1);
+    cart(h,initial,len); assert(sl_host_game_ready(h));
     assert(sl_host_arm_game(h,sid,2,player)==SL_OK);
 }
 static int udp(struct sockaddr_in *addr) {
@@ -63,8 +76,8 @@ static sl_input sample(unsigned player,uint32_t frame) {
     return (sl_input){(uint16_t)(frame*17+player*103),(int8_t)(frame%75),(int8_t)(-(int)(frame%85))};
 }
 int main(void) {
-    sl_host host[2]; sl_game game[2]; struct sockaddr_in addr[2]; int fd[]={udp(&addr[0]),udp(&addr[1])};
-    for(unsigned p=0;p<2;p++) { open_host(&host[p],p); assert(sl_game_init(&game[p],sid,p)==SL_OK); }
+    sl_host host[2]; sl_game game[2]; sl_lan lan[2]; struct sockaddr_in addr[2]; int fd[]={udp(&addr[0]),udp(&addr[1])};
+    for(unsigned p=0;p<2;p++) { open_host(&host[p],p); assert(sl_game_init(&game[p],sid,p)==SL_OK); assert(sl_lan_init(&lan[p],sid,p,now)==SL_OK); }
     uint64_t digest[2]={0};
     for(uint32_t tick=0;tick<2048;tick++) {
         uint8_t wire[2][SL_UDP_MAX]; size_t len[2];
@@ -84,7 +97,9 @@ int main(void) {
             }
             assert(sendto(fd[p],wire[p],len[p],0,(struct sockaddr *)&addr[peer],sizeof addr[peer])==(ssize_t)len[p]);
             assert(recv(fd[peer],incoming,sizeof incoming,0)==(ssize_t)len[p]); udp_delivered++;
-            remote(&host[peer],&game[peer],incoming,len[p]);
+            assert(sl_lan_receive(&lan[peer],incoming,len[p],now)==SL_OK);
+            size_t coalesced; assert(sl_lan_next(&lan[peer],now,100,incoming,&coalesced)==SL_OK);
+            remote(&host[peer],&game[peer],incoming,coalesced); sl_lan_sent(&lan[peer],now);
         }
         for(unsigned p=0;p<2;p++) {
             sl_input pair[2]; assert(sl_game_tick(&game[p],pair)==SL_OK);

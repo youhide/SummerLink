@@ -11,8 +11,10 @@ test:
 	$(BUILD)/session-test
 	$(CC) $(CFLAGS) -Isrc src/summerlink.c src/session.c src/host.c tests/host_test.c -o $(BUILD)/host-test
 	$(BUILD)/host-test
-	$(CC) $(CFLAGS) -Isrc src/summerlink.c src/session.c src/host.c src/game.c tests/game_test.c -o $(BUILD)/game-test
+	$(CC) $(CFLAGS) -Isrc src/summerlink.c src/session.c src/host.c src/game.c src/lan.c tests/game_test.c -o $(BUILD)/game-test
 	$(BUILD)/game-test
+	$(CC) $(CFLAGS) -Isrc src/summerlink.c src/lan.c tests/lan_test.c -o $(BUILD)/lan-test
+	$(BUILD)/lan-test
 sanitize:
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(SANITIZE) -Isrc src/summerlink.c tests/test.c -o $(BUILD)/sanitize
@@ -21,7 +23,9 @@ sanitize:
 	$(BUILD)/session-sanitize
 	$(CC) $(CFLAGS) $(SANITIZE) -Isrc src/summerlink.c src/session.c src/host.c tests/host_test.c -o $(BUILD)/host-sanitize
 	$(BUILD)/host-sanitize
-	$(CC) $(CFLAGS) $(SANITIZE) -Isrc src/summerlink.c src/session.c src/host.c src/game.c tests/game_test.c -o $(BUILD)/game-sanitize
+	$(CC) $(CFLAGS) $(SANITIZE) -Isrc src/summerlink.c src/session.c src/host.c src/game.c src/lan.c tests/game_test.c -o $(BUILD)/game-sanitize
 	$(BUILD)/game-sanitize
+	$(CC) $(CFLAGS) $(SANITIZE) -Isrc src/summerlink.c src/lan.c tests/lan_test.c -o $(BUILD)/lan-sanitize
+	$(BUILD)/lan-sanitize
 clean:
-	rm -f $(BUILD)/test $(BUILD)/sanitize $(BUILD)/session-test $(BUILD)/session-sanitize $(BUILD)/host-test $(BUILD)/host-sanitize $(BUILD)/game-test $(BUILD)/game-sanitize
+	rm -f $(BUILD)/test $(BUILD)/sanitize $(BUILD)/session-test $(BUILD)/session-sanitize $(BUILD)/host-test $(BUILD)/host-sanitize $(BUILD)/game-test $(BUILD)/game-sanitize $(BUILD)/lan-test $(BUILD)/lan-sanitize
