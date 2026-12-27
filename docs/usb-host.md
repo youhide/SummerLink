@@ -4,7 +4,7 @@
 
 ## Scope
 
-The portable C11 host adapter connects the transport and session layers into one asynchronous USB-host state machine. It generates validated operations without including vendor SDK headers or performing USB I/O. The official ESP-IDF binding implements the read-only probe and explicitly gated LAN application path; both remain untested on hardware. All descriptors, control completions, bulk transfers and the N64 application in this implementation are synthetic Linux fixtures. No connected hardware has been used.
+The portable C11 host adapter connects the transport and session layers into one asynchronous USB-host state machine. It generates validated operations without including vendor SDK headers or performing USB I/O. The official ESP-IDF binding implements the read-only probe and explicitly gated LAN application path; both remain untested on hardware. All descriptors, control completions, bulk transfers and the N64 application in this implementation are synthetic Linux fixtures. No connected hardware has been used. The firmware installs its logical USB root port disabled, enables it only after explicit local START and successful client registration, and requires a completed identity/version probe within 20 seconds. The probe-only profile closes the logical host path after one successful probe; the LAN profile continues only after that gate passes. Any timeout is terminal until reboot. This does not switch physical VBUS without a board-specific reviewed power circuit.
 
 ### Enumeration gate
 

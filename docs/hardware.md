@@ -26,6 +26,17 @@ A useful reference is Espressif's own ESP32-S3-USB-OTG development board, which 
 
 For a minimal bridge, prioritize a board with a documented, already available native USB host data path, a separate UART0 bridge and a reviewed 5 V host supply with current limiting and reverse isolation. Confirm the actual cartridge connector and select a data-capable USB 2.0 cable that matches the reviewed host role; a charge-only cable cannot carry the FT232H data. A Type-A host to a compatible device cable avoids relying on a dual-role Type-C port to negotiate the host role, but it does not by itself resolve host power or cartridge isolation. Do not use a passive Y-cable or an improvised two-supply adapter. No board-specific pinout, soldering plan or physical power connection is approved by this document. Review the actual board first.
 
+### Bench acceptance before connecting a cartridge
+
+A reviewed host-power interface must be validated independently of the N64 and cartridge. Do not use either device as the first power-path test.
+
+- With the board unpowered, inspect and compare the actual connector, CC circuitry, VBUS routing and switch/reverse-blocking circuitry against its exact schematic.
+- With a current-limited bench supply and a suitable USB test fixture or dummy load, have the reviewed design checked for regulated 5 V output within its rated load, overcurrent protection and no unexpected voltage at an unpowered supply or connector. Repeat for each intended power-source state, including UART-only, external-only, both permitted supplies and shutdown. Do not deliberately short a live USB port.
+- Confirm the proper USB host and device roles with the intended data cable and a benign USB test device. If role selection, measured supply behavior or reverse isolation cannot be established, do not connect the cartridge.
+- The firmware's one-shot probe and timeout stop logical USB traffic; external VBUS must be controlled independently by the reviewed hardware. Do not rely on software shutdown for safe power isolation.
+
+These are acceptance gates, not completed measurements or a board-specific wiring plan.
+
 The optional [parametric prototype enclosure](../hardware/enclosure/README.md) is a mechanical artifact, not a verified fit or board power approval.
 
 ## Primary references

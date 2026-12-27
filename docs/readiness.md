@@ -16,7 +16,7 @@ This runs all portable normal/sanitized C suites, Rust format/Clippy/tests, and 
 PREFLIGHT_IDF=1 sh scripts/preflight.sh
 ```
 
-The command builds disabled, probe-only, direct-only and relay-enabled images in a new ignored local build directory and checks generated feature flags, RAM-only Wi-Fi configuration and main-task stack allowance. The final offline pass produced 204,960 / 281,728 / 838,144 / 838,240-byte images respectively with the pinned official toolchain. It never flashes or deploys. For optional native cross-library HMAC verification, provide `MBEDTLS_INCLUDE` and `MBEDTLS_LIB` from the pinned official Mbed TLS source; the preflight runs both game and relay verification with those paths.
+The command builds disabled, probe-only, direct-only and relay-enabled images in a new ignored local build directory and checks generated feature flags, RAM-only Wi-Fi configuration and main-task stack allowance. The final offline pass produced 204,960 / 282,224 / 838,672 / 838,768-byte images respectively with the pinned official toolchain. It never flashes or deploys. For optional native cross-library HMAC verification, provide `MBEDTLS_INCLUDE` and `MBEDTLS_LIB` from the pinned official Mbed TLS source; the preflight runs both game and relay verification with those paths.
 
 To also cross-build both original N64 game roles, activate the official libdragon toolchain described in [cooperative game](cooperative-game.md) and run:
 
@@ -28,11 +28,11 @@ The N64 option uses a public offline fixture session, independently checks the R
 
 ## Offline evidence
 
-The portable command performs eleven C suites in both normal and ASan/UBSan configurations. In a traced sandbox that cannot run LeakSanitizer, use `ASAN_OPTIONS=detect_leaks=0 sh scripts/preflight.sh`; ordinary Linux runs should leave leak detection enabled. Build firmware from the same revision as the [original cooperative game](cooperative-game.md): SL02/SLN3 is the current pair, without legacy fallback.
+The portable command performs twelve C suites in both normal and ASan/UBSan configurations. In a traced sandbox that cannot run LeakSanitizer, use `ASAN_OPTIONS=detect_leaks=0 sh scripts/preflight.sh`; ordinary Linux runs should leave leak detection enabled. Build firmware from the same revision as the [original cooperative game](cooperative-game.md): SL02/SLN3 is the current pair, without legacy fallback.
 
 | Area | Offline evidence |
 |---|---|
-| Cartridge/USB transport | Strict descriptors, DTR/DSR reset, identity/version gate, asynchronous ownership and partial-transfer/disconnect/timeout tests |
+| Cartridge/USB transport | Strict descriptors, DTR/DSR reset, bounded 20-second startup gate, terminal probe-only completion, asynchronous ownership and partial-transfer/disconnect/timeout tests |
 | Cooperative N64 service | Bounded PI word and command state machine, ACK priority, immutable in-flight output, pacing and fault tests |
 | LAN multiplayer | Real local UDP, auth/replay rejection, reordering, one-way outage recovery, cumulative progress and capture retention |
 | Local provisioning | Bounded parser, no build-time credentials/key, local START/abort/restart, private subnet restrictions and clearing tests |

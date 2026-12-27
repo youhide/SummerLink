@@ -9,12 +9,14 @@
 #include "freertos/task.h"
 #include "usb/usb_host.h"
 #include "host.h"
+#include "usb_gate.h"
 #include "wifi_lan.h"
 #include "local_setup.h"
 
 static const char *TAG="summerlink";
 typedef struct {
     sl_host host;
+    sl_usb_gate gate;
     usb_host_client_handle_t client;
     usb_device_handle_t device;
     usb_transfer_t *control,*in,*out;
@@ -160,10 +162,19 @@ static void process(bridge *s) {
         } else if(r!=SL_WAIT) close_path(s);
     }
     if(s->host.state==SL_HOST_READ_ONLY && !s->reported && !s->out_busy) {
+        sl_usb_gate_state gate=sl_usb_gate_poll(&s->gate,now,true);
+        if(gate==SL_USB_GATE_TIMEOUT) {
+            ESP_LOGW(TAG,"USB probe deadline expired; reboot for fresh setup");
+            close_path(s); return;
+        }
         const uint8_t *v=s->host.version; s->reported=true;
         ESP_LOGI(TAG,"SCv2 firmware %u.%u revision %" PRIu32 "; read-only probe complete",
             (unsigned)((v[0]<<8)|v[1]),(unsigned)((v[2]<<8)|v[3]),
             ((uint32_t)v[4]<<24)|((uint32_t)v[5]<<16)|((uint32_t)v[6]<<8)|v[7]);
+        if(gate==SL_USB_GATE_PROBE_DONE) {
+            ESP_LOGI(TAG,"Probe complete; closing logical host path");
+            close_path(s); return;
+        }
     }
 #if CONFIG_SUMMERLINK_ENABLE_LAN
     if(s->host.state==SL_HOST_READ_ONLY && s->reported && !s->out_busy) {
@@ -208,7 +219,7 @@ void app_main(void) {
     sl_secure_clear(&runtime,sizeof runtime);
 #endif
     sl_host_init(&b.host);
-    const usb_host_config_t cfg={.skip_phy_setup=false,.root_port_unpowered=false,.intr_flags=ESP_INTR_FLAG_LEVEL1};
+    const usb_host_config_t cfg={.skip_phy_setup=false,.root_port_unpowered=true,.intr_flags=ESP_INTR_FLAG_LEVEL1};
     if(usb_host_install(&cfg)!=ESP_OK) {
         sl_wifi_end();sl_wifi_quiesce();sl_local_stop();ESP_LOGE(TAG,"USB host install failed");return;
     }
@@ -222,6 +233,11 @@ void app_main(void) {
         (void)usb_host_lib_set_root_port_power(false);
         sl_wifi_end();sl_wifi_quiesce();sl_local_stop();ESP_LOGE(TAG,"USB client registration failed");return;
     }
+    if(usb_host_lib_set_root_port_power(true)!=ESP_OK) {
+        (void)usb_host_lib_set_root_port_power(false);
+        sl_wifi_end();sl_wifi_quiesce();sl_local_stop();ESP_LOGE(TAG,"USB root-port enable failed");return;
+    }
+    sl_usb_gate_start(&b.gate,now_ms(),enable_lan);
     for(;;) {
         /* Library callbacks and state-machine actions are serialized on this task. */
         if(!b.stopped && sl_local_abort_requested()) {
@@ -232,6 +248,10 @@ void app_main(void) {
 #if CONFIG_SUMMERLINK_ENABLE_LAN
         if(!b.stopped && sl_wifi_status_at(now_ms())==SL_WIFI_FAILED)close_path(&b);
 #endif
+        if(!b.stopped && sl_usb_gate_poll(&b.gate,now_ms(),false)==SL_USB_GATE_TIMEOUT) {
+            ESP_LOGW(TAG,"USB probe deadline expired; reboot for fresh setup");
+            close_path(&b);
+        }
         if(b.stopped && !b.root_disabled) {
             /* Logical root-port disable; external VBUS hardware is board-specific. */
             b.root_disabled=true;

@@ -22,7 +22,7 @@ Stop at the first failing gate instead of enabling more features. SummerLink has
 | `Invalid field; try again.` | Enter one correct field per prompt, using explicit DIRECT or RELAY only when offered. Check field lengths and input format in [local setup](local-setup.md). Turn local echo and capture off. |
 | Setup canceled or expired | Five-minute authorization window expired, or an abort/control character was received. Reboot and enter a fresh configuration; RESTART clears a form at confirmation. |
 | No cartridge / device not accepted / unexpected enumeration | Stop and check exact host-role wiring, CC, VBUS current limit, reverse-current isolation and Full Speed compatibility. A passive cable is not a host power supply. Do not rewire while powered or force device acceptance. |
-| No `read-only probe complete` marker | Stop and inspect descriptor selection, FTDI reset/handshake and identity/version. Do not enable the game path to bypass a failed probe. |
+| `USB probe deadline expired` or no `read-only probe complete` marker | The attempt ends after 20 seconds; stop and inspect descriptor selection, FTDI reset/handshake and identity/version. Reboot only after reconciling the fault. Do not enable the game path to bypass a failed probe. |
 | Wrong cartridge identity/version | Stop, check the actual SummerCart64 firmware and relevant upstream documentation. No automatic cartridge update is performed. |
 | Heating, unstable power, repeated reset or abnormal VBUS | Stop immediately using the reviewed physical power disconnect. Logical USB disable is not proof of external VBUS removal. Revisit the [power review](hardware.md), not software retries. |
 

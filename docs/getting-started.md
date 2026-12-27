@@ -156,7 +156,7 @@ Open a private serial terminal at 115200 baud, 8 data bits, no parity, 1 stop bi
 
 - Before any authorization, verify the intended host power/data path again.
 - Type `START` manually only when ready for the reviewed read-only probe. No helper sends it automatically.
-- Expected source-defined success marker: `SCv2 firmware ...; read-only probe complete`. Record the reported version and hardware configuration privately.
+- Expected source-defined success marker: `SCv2 firmware ...; read-only probe complete`. Record the reported version and hardware configuration privately. The probe-only profile then closes the logical USB host path; reboot for a new attempt. If the complete read-only probe has not succeeded within 20 seconds of logical root-port enable, the attempt terminates. Logical disable does not guarantee external VBUS is off.
 - If identity, version, descriptor negotiation or power behavior is unexpected, stop. Do not try a different firmware image, force USB configuration or enable multiplayer to bypass the probe.
 
 The identity/version probe performs FTDI reset/handshake and read-only SC64 identification. It does not update cartridge firmware or upload a ROM. Confirm both intended bridges independently before attempting the first cooperative game.

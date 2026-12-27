@@ -29,6 +29,8 @@ test:
 	$(BUILD)/progress-test
 	$(CC) $(CFLAGS) -Isrc src/relay.c src/provision.c tests/crypto_openssl.c tests/relay_test.c $(CRYPTO_LIBS) -o $(BUILD)/relay-test
 	$(BUILD)/relay-test
+	$(CC) $(CFLAGS) -Isrc src/usb_gate.c tests/usb_gate_test.c -o $(BUILD)/usb-gate-test
+	$(BUILD)/usb-gate-test
 sanitize:
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(SANITIZE) -Isrc src/summerlink.c tests/test.c -o $(BUILD)/sanitize
@@ -53,6 +55,8 @@ sanitize:
 	$(BUILD)/progress-sanitize
 	$(CC) $(CFLAGS) $(SANITIZE) -Isrc src/relay.c src/provision.c tests/crypto_openssl.c tests/relay_test.c $(CRYPTO_LIBS) -o $(BUILD)/relay-sanitize
 	$(BUILD)/relay-sanitize
+	$(CC) $(CFLAGS) $(SANITIZE) -Isrc src/usb_gate.c tests/usb_gate_test.c -o $(BUILD)/usb-gate-sanitize
+	$(BUILD)/usb-gate-sanitize
 test-crypto:
 	@test -n "$(MBEDTLS_INCLUDE)" && test -n "$(MBEDTLS_LIB)" || { echo "Set MBEDTLS_INCLUDE and MBEDTLS_LIB to official Mbed TLS headers and libmbedcrypto"; exit 1; }
 	mkdir -p $(BUILD)
@@ -61,4 +65,4 @@ test-crypto:
 	$(CC) $(CFLAGS) -DSL_RELAY_MBEDTLS -Isrc -I$(MBEDTLS_INCLUDE) src/relay.c src/provision.c src/crypto_mbedtls.c tests/relay_test.c $(MBEDTLS_LIB) -o $(BUILD)/relay-interop
 	$(BUILD)/relay-interop
 clean:
-	rm -f $(BUILD)/test $(BUILD)/sanitize $(BUILD)/session-test $(BUILD)/session-sanitize $(BUILD)/host-test $(BUILD)/host-sanitize $(BUILD)/game-test $(BUILD)/game-sanitize $(BUILD)/lan-test $(BUILD)/lan-sanitize $(BUILD)/cart-test $(BUILD)/cart-sanitize $(BUILD)/pacing-test $(BUILD)/pacing-sanitize $(BUILD)/provision-test $(BUILD)/provision-sanitize $(BUILD)/auth-test $(BUILD)/auth-sanitize $(BUILD)/auth-interop $(BUILD)/progress-test $(BUILD)/progress-sanitize $(BUILD)/relay-test $(BUILD)/relay-sanitize $(BUILD)/relay-interop
+	rm -f $(BUILD)/test $(BUILD)/sanitize $(BUILD)/session-test $(BUILD)/session-sanitize $(BUILD)/host-test $(BUILD)/host-sanitize $(BUILD)/game-test $(BUILD)/game-sanitize $(BUILD)/lan-test $(BUILD)/lan-sanitize $(BUILD)/cart-test $(BUILD)/cart-sanitize $(BUILD)/pacing-test $(BUILD)/pacing-sanitize $(BUILD)/provision-test $(BUILD)/provision-sanitize $(BUILD)/auth-test $(BUILD)/auth-sanitize $(BUILD)/auth-interop $(BUILD)/progress-test $(BUILD)/progress-sanitize $(BUILD)/relay-test $(BUILD)/relay-sanitize $(BUILD)/relay-interop $(BUILD)/usb-gate-test $(BUILD)/usb-gate-sanitize
