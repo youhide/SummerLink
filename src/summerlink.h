@@ -1,0 +1,45 @@
+#ifndef SUMMERLINK_H
+#define SUMMERLINK_H
+#include <stddef.h>
+#include <stdint.h>
+#include <stdbool.h>
+
+enum { SL_MAX_PAYLOAD = 512, SL_WINDOW = 8 };
+typedef enum { SL_OK, SL_BAD, SL_WAIT, SL_STALE, SL_CONFLICT } sl_result;
+typedef enum { SL_CMP, SL_ERR, SL_PKT } sl_kind;
+typedef bool (*sl_frame_fn)(void *, sl_kind, uint8_t, const uint8_t *, size_t);
+
+/* A failed parser is never resynchronized by searching payload bytes. */
+typedef struct {
+    uint8_t header[8], payload[SL_MAX_PAYLOAD], pending;
+    size_t used, len, received;
+    bool active, poisoned;
+} sl_stream;
+void sl_reset(sl_stream *);
+sl_result sl_query(sl_stream *, uint8_t, uint8_t out[12]);
+sl_result sl_feed(sl_stream *, const uint8_t *, size_t, sl_frame_fn, void *);
+sl_result sl_ftdi_in(sl_stream *, const uint8_t *, size_t, size_t, sl_frame_fn, void *);
+void sl_timeout(sl_stream *);
+
+typedef struct { uint16_t buttons; int8_t x, y; } sl_input;
+typedef struct {
+    uint32_t frame;
+    sl_input input[2];
+    uint8_t present;
+} sl_slot;
+typedef struct {
+    uint64_t session;
+    uint32_t next;
+    sl_slot slots[SL_WINDOW];
+    bool failed;
+} sl_lockstep;
+void sl_lockstep_init(sl_lockstep *, uint64_t);
+/* A session must restart before frame UINT32_MAX, never wrap. */
+sl_result sl_put(sl_lockstep *, unsigned, uint32_t, sl_input);
+sl_result sl_take(sl_lockstep *, sl_input out[2]);
+/* Prototype datagrams: session ID, player, start frame, 1..8 contiguous inputs.
+   Trusted loopback only: no authentication. Never expose to the Internet. */
+enum { SL_UDP_MAX = 18 + 4 * SL_WINDOW };
+size_t sl_encode(uint8_t out[SL_UDP_MAX], uint64_t, unsigned, uint32_t, const sl_input *, size_t);
+sl_result sl_receive(sl_lockstep *, unsigned expected_player, const uint8_t *, size_t);
+#endif
