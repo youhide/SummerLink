@@ -198,9 +198,10 @@ fn exchange(path: &Path, request: &str) -> io::Result<String> {
 fn credential(fields: &[&str], role: u8) -> io::Result<String> {
     if unhex::<8>(fields[2]).is_none()
         || unhex::<8>(fields[3]).is_none()
-        || !fields[4]
-            .parse::<SocketAddr>()
-            .is_ok_and(summerlink_directory::discovery::local_endpoint)
+        || !fields[4].parse::<SocketAddr>().is_ok_and(|a| {
+            summerlink_directory::discovery::local_endpoint(a)
+                || summerlink_directory::private_lan::private_endpoint(a)
+        })
         || unhex::<32>(fields[5]).is_none()
     {
         return Err(invalid());

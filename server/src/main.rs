@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 use std::fs::File;
 use std::path::Path;
+mod interface;
 mod local_ipc;
 use std::io::{self, Read};
 use std::net::{SocketAddr, UdpSocket};
@@ -71,9 +72,16 @@ fn region(
     path: &str,
     mut registration: Option<Registration>,
     broker_path: Option<&Path>,
+    mut private_watch: Option<interface::InterfaceWatch>,
 ) -> io::Result<()> {
     use summerlink_directory::region::{Region, MAX_PACKET};
-    let mut region = Region::default();
+    if private_watch.is_some() && registration.is_some() {
+        return Err(invalid());
+    }
+    let mut region = match private_watch.as_ref() {
+        Some(w) => Region::private_lan(w.subnet()),
+        None => Region::default(),
+    };
     let contents = private_file(path)?;
     for line in contents.lines() {
         let f: Vec<_> = line.split(' ').collect();
@@ -101,6 +109,12 @@ fn region(
     let mut buf = [0; MAX_PACKET + 1];
     loop {
         let now = start.elapsed().as_millis() as u64;
+        if private_watch.as_mut().is_some_and(|watch| !watch.valid()) {
+            return Err(io::Error::new(
+                io::ErrorKind::AddrNotAvailable,
+                "private interface changed or cannot be verified",
+            ));
+        }
         if let Some(broker) = broker.as_mut() {
             broker.poll(now, &mut region, bind);
         }
@@ -128,9 +142,15 @@ fn region(
             if let Some(reg) = registration.as_mut() {
                 reg.receive(now, src, &buf[..n]);
             }
-        } else if let Some(reply) = discovery::pong(src, &buf[..n]) {
-            let _ = socket.send_to(&reply, src);
-        } else if let Some(reply) = region.handle(now, src, &buf[..n], || random().ok()) {
+            continue;
+        }
+        if private_watch.is_none() {
+            if let Some(reply) = discovery::pong(src, &buf[..n]) {
+                let _ = socket.send_to(&reply, src);
+                continue;
+            }
+        }
+        if let Some(reply) = region.handle(now, src, &buf[..n], || random().ok()) {
             let _ = socket.send_to(reply.packet.as_bytes(), reply.destination);
         }
     }
@@ -280,7 +300,7 @@ fn list(remote: SocketAddr) -> io::Result<()> {
 fn main() -> io::Result<()> {
     let args: Vec<_> = std::env::args().collect();
     match args.get(1).map(String::as_str) {
-        Some("region") if args.len() == 4 => region(addr(&args[2])?, &args[3], None, None),
+        Some("region") if args.len() == 4 => region(addr(&args[2])?, &args[3], None, None, None),
         Some("region") if args.len() == 7 => region(
             addr(&args[2])?,
             &args[3],
@@ -290,10 +310,15 @@ fn main() -> io::Result<()> {
                 &args[6],
             )?),
             None,
+            None,
         ),
-        Some("region-local") if args.len() == 5 => {
-            region(addr(&args[2])?, &args[3], None, Some(Path::new(&args[4])))
-        }
+        Some("region-local") if args.len() == 5 => region(
+            addr(&args[2])?,
+            &args[3],
+            None,
+            Some(Path::new(&args[4])),
+            None,
+        ),
         Some("region-local") if args.len() == 8 => region(
             addr(&args[2])?,
             &args[3],
@@ -303,7 +328,19 @@ fn main() -> io::Result<()> {
                 &args[7],
             )?),
             Some(Path::new(&args[4])),
+            None,
         ),
+        Some("region-lan") if args.len() == 5 || args.len() == 6 => {
+            let bind = args[2].parse().map_err(|_| invalid())?;
+            let watch = interface::InterfaceWatch::start(bind, &args[3])?;
+            region(
+                bind,
+                &args[4],
+                None,
+                args.get(5).map(Path::new),
+                Some(watch),
+            )
+        }
         Some("create-room") if args.len() == 5 => local_ipc::create(
             Path::new(&args[2]),
             Path::new(&args[3]),
@@ -326,7 +363,7 @@ fn main() -> io::Result<()> {
         }
         Some("list") if args.len() == 3 => list(addr(&args[2])?),
         _ => {
-            eprintln!("usage: summerlink-directory catalog LOOPBACK:PORT PRIVATE_CONFIG | region LOOPBACK:PORT PRIVATE_ROOMS [CATALOG:PORT ID PRIVATE_KEY] | region-local LOOPBACK:PORT PRIVATE_ROOMS BROKER_DIRECTORY [CATALOG:PORT ID PRIVATE_KEY] | create-room BROKER_DIRECTORY ROLE_FILE INVITE_FILE | join-room BROKER_DIRECTORY INVITE_FILE ROLE_FILE | relay-peer ROLE_FILE LOCAL:PORT GAME:PORT | list LOOPBACK:PORT | select LOOPBACK:PORT | probe LOOPBACK:PORT");
+            eprintln!("usage: summerlink-directory catalog LOOPBACK:PORT PRIVATE_CONFIG | region LOOPBACK:PORT PRIVATE_ROOMS [CATALOG:PORT ID PRIVATE_KEY] | region-local LOOPBACK:PORT PRIVATE_ROOMS BROKER_DIRECTORY [CATALOG:PORT ID PRIVATE_KEY] | region-lan PRIVATE_IP:PORT INTERFACE PRIVATE_ROOMS [BROKER_DIRECTORY] | create-room BROKER_DIRECTORY ROLE_FILE INVITE_FILE | join-room BROKER_DIRECTORY INVITE_FILE ROLE_FILE | relay-peer ROLE_FILE LOCAL:PORT GAME:PORT | list LOOPBACK:PORT | select LOOPBACK:PORT | probe LOOPBACK:PORT");
             Err(invalid())
         }
     }

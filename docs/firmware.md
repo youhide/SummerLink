@@ -24,7 +24,7 @@ idf.py -B build-lan menuconfig
 idf.py -B build-lan build
 ```
 
-Leave the LAN option off for a read-only identity and version probe. Leave the regional option off for ordinary direct LAN play; the optional mode is [compile-tested preparation](relay-mode.md) and currently has no private-network server counterpart. Even an enabled build requires an explicit local UART START. Network settings are not build settings or compiled into firmware.
+Leave the LAN option off for a read-only identity and version probe. Leave the regional option off for ordinary direct LAN play; the optional mode is [compile-tested preparation](relay-mode.md) with an explicitly enabled private-network server path; physical integration remains unverified. Even an enabled build requires an explicit local UART START. Network settings are not build settings or compiled into firmware.
 
 Follow the [local provisioning guide](local-setup.md) for the runtime UART prompts and abort/restart behavior, and the [board review guide](hardware.md) before connecting a physical device. Build matching SL02/SLN3 firmware and game versions; there is no legacy fallback. Use matching explicit session values, a fresh shared 256-bit key entered locally, and complementary player roles with the original N64 demo. Only a private peer on the actual directly connected subnet may arm LAN; no Internet or untrusted-network support is implied.
 

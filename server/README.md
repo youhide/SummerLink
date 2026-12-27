@@ -13,7 +13,7 @@ A future official catalog could list independent operators without becoming a ma
 
 ## Local directory
 
-This is a runnable Linux implementation of the directory's registration and lease logic, **not a public matchmaking service**. It uses IPv4 loopback only; the executable rejects non-loopback addresses. The directory maintains at most 16 pre-enrolled operator identities with unique 256-bit keys and configured regions. A node's observed UDP endpoint appears only after answering a fresh, source-bound challenge. The actual regional service performs this registration from the same bound socket that handles rooms, rather than running a separate heartbeat client. A heartbeat renews a 30-second lease; an expired node disappears. A duplicate response can recover an acknowledgement but never renews a lease. A new source waits for an existing lease to expire. After catalog restart, all previous leases and pending challenges disappear.
+This is a runnable Linux implementation of the directory's registration and lease logic, **not a public matchmaking service**. The catalog and discovery commands use IPv4 loopback only; they reject non-loopback addresses. The directory maintains at most 16 pre-enrolled operator identities with unique 256-bit keys and configured regions. A node's observed UDP endpoint appears only after answering a fresh, source-bound challenge. The actual regional service performs this registration from the same bound socket that handles rooms, rather than running a separate heartbeat client. A heartbeat renews a 30-second lease; an expired node disappears. A duplicate response can recover an acknowledgement but never renews a lease. A new source waits for an existing lease to expire. After catalog restart, all previous leases and pending challenges disappear.
 
 The region is operator configuration, not authenticated geography. Health is only a recent authenticated round trip to the directory, not proof of serving matches, available bandwidth or player count. No node supplies player counts, load, advertised URL or arbitrary destination. The catalog makes no outgoing probes. Catalog listing is intentionally local and unauthenticated.
 
@@ -65,7 +65,11 @@ The list command shows unexpired node leases, configured regions, observed servi
 
 ## Regional rooms and relay
 
-The same executable now provides a separate `region` mode with pre-enrolled two-player rooms, authenticated peer endpoint discovery, and bounded forwarding of the existing SLN3 game datagrams. See [protocol, operator setup and local tests](regional.md). The firmware has an optional compile-tested C regional transport mode; the present server remains loopback-only, so there is no physical private-network integration yet. Games retain independent authentication keys and ordinary LAN play is unaffected.
+The same executable now provides a separate `region` mode with pre-enrolled two-player rooms, authenticated peer endpoint discovery, and bounded forwarding of the existing SLN3 game datagrams. See [protocol, operator setup and local tests](regional.md). The firmware has an optional compile-tested C regional transport mode, and the server has an explicit [private-LAN listener](private-lan.md) with validated source-subnet policy. Actual private-interface execution and physical integration remain unverified. Games retain independent authentication keys and ordinary LAN play is unaffected.
+
+## Private LAN regional listener
+
+The default regional service remains loopback-only. The separate, opt-in `region-lan` command verifies an assigned private IPv4 address and directly connected route, then accepts only authenticated same-subnet room traffic, with no catalog registration or discovery replies. See [private-network setup and limits](private-lan.md). No listener is deployed by this project.
 
 ## Local room creation and join
 
@@ -78,7 +82,7 @@ The Linux reference adapter reads a private generated role credential, performs 
 ## Boundaries before external hosting
 
 - Choose and publish the project's distribution license before community redistribution.
-- Define enrollment, key rotation/revocation, trust roots, encrypted transport, abuse/rate limits, private address handling and operator requirements before permitting any non-loopback endpoint.
+- Define enrollment, key rotation/revocation, trust roots, encrypted transport, abuse/rate limits, private address handling and operator requirements before any routed or Internet endpoint is considered. The existing opt-in mode is restricted to a verified directly connected private LAN.
 - Extend the local regional rendezvous service with reviewed remote session authorization, independent peer identity and explicit game/build compatibility checks. A directory must not mint gameplay credentials.
 - Test authenticated direct connectivity and NAT traversal first; only then expose the restricted relay through an encrypted, quota-limited production transport.
 - Define measurement and privacy policies. Do not pretend a registered node represents a player, advertise geographic latency without measuring it, or publish private participant addresses.

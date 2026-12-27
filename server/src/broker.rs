@@ -135,7 +135,7 @@ impl Broker {
         request: &[u8],
         random: impl FnMut() -> Option<Key>,
     ) -> Option<String> {
-        if request.len() > MAX_REQUEST || !crate::discovery::local_endpoint(endpoint) {
+        if request.len() > MAX_REQUEST || !region.permits_service_endpoint(endpoint) {
             return None;
         }
         let s = std::str::from_utf8(request).ok()?;

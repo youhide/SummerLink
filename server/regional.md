@@ -27,7 +27,7 @@ The role keys authenticate requests and responses at the regional hop. The separ
 | Rate | 120 authenticated requests per role per monotonic fixed second; a second boundary can allow two adjacent bursts |
 | Packet size | 512-byte outer cap; 88–142-byte inner SLN3 datagram with consistent header and payload length |
 | Destination | Other authenticated role in this same room, never caller-supplied |
-| Network | IPv4 loopback only; no forwarding to arbitrary destinations, no public listener |
+| Network | Loopback default; explicit verified [private-LAN mode](private-lan.md); no arbitrary forwarding or public listener |
 
 Static rooms are supported; [local dynamic room provisioning](rooms.md) is available through a separate owner-private mailbox. There is no public room search or unauthenticated participant listing. No data is queued or retransmitted by the service. Lost datagrams are the responsibility of the endpoint protocols. An expired room stays unavailable; dynamic provisioning can reclaim its bounded slot with fresh room credentials. A restart loses all bindings and uses new random admission challenges; stale signed requests cannot match the new challenges. Reuse neither room credentials nor a game session for new matches.
 
@@ -82,4 +82,4 @@ The regional service and two independent peer processes exercise real localhost 
 
 ## Remaining work
 
-Direct authenticated LAN remains the available standalone firmware path. The optional C regional mode is cross-built, but the server is still loopback-only. Before remote use, a reviewed authenticated/encrypted control and relay transport, operator identity and key provisioning/rotation, compatibility negotiation, firmware adapter integration, client-driven direct connectivity testing, NAT handling, public abuse limits and relay selection are required. This implementation is intentionally loopback-restricted. No service is deployed and no player statistics are collected.
+Direct authenticated LAN remains the available standalone firmware path. The optional C regional mode is cross-built, and the explicit private-LAN server mode is policy-tested; physical interoperability remains unverified. Before remote use, a reviewed authenticated/encrypted control and relay transport, operator identity and key provisioning/rotation, compatibility negotiation, firmware adapter integration, client-driven direct connectivity testing, NAT handling, public abuse limits and relay selection are required. The default implementation is loopback-restricted; the private-LAN mode is not Internet-capable. No service is deployed and no player statistics are collected.

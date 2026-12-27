@@ -14,7 +14,7 @@ The ESP32-S3 firmware now contains the portable C SLR1 client state machine in a
            +---- RELAY: SLR1 outer envelope -> regional node
 ```
 
-**Status:** portable C interoperability with the Rust regional service has been tested over Linux loopback, and the optional firmware has been cross-built using the official pinned ESP-IDF v5.4.2 tools. The regional service currently listens only on loopback; the physical bridge requires a directly connected private IPv4 address. A reviewed private-network regional server mode and physical USB/Wi-Fi validation are still required. Do not interpret this as a usable Internet relay or a hardware validation.
+**Status:** portable C interoperability with the Rust regional service has been tested over Linux loopback, and the optional firmware has been cross-built using the official pinned ESP-IDF v5.4.2 tools. The regional service defaults to loopback and now provides an explicit [private-LAN listener](../server/private-lan.md) with verified interface and source-subnet policy. Native address-policy tests passed; the isolated Linux environment lacks a private network interface, so actual private-interface execution and physical USB/Wi-Fi validation remain required. Do not interpret this as a usable Internet relay or a hardware validation.
 
 ## Explicit opt-in
 

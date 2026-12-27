@@ -27,7 +27,7 @@
 | Community node directory | Local Rust authenticated leases on actual regional sockets, client discovery and measured UDP RTT |
 | Regional rooms and relay | Local Rust room creation and one-time invitations, authenticated admission, discovery and restricted SLN3 forwarding tested over UDP |
 | Regional host adapter | Linux Rust and portable C SLR1 clients interoperate with existing C SLN3 peers |
-| Optional regional firmware mode | Official ESP-IDF cross-build, separate role credentials; private-network server and physical execution pending |
+| Optional regional firmware mode | Official ESP-IDF cross-build and explicit private-LAN regional listener; address policy tested, physical execution pending |
 | Internet matchmaking, public NAT traversal, RetroAchievements, cloud saves | Planned |
 
 ## Developer setup

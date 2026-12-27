@@ -217,3 +217,5 @@ pub mod discovery;
 pub mod broker;
 
 pub mod client;
+
+pub mod private_lan;

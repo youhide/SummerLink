@@ -46,12 +46,15 @@ struct Budget {
 }
 impl Budget {
     fn charge(&mut self, now: u64) -> bool {
+        self.charge_limit(now, RATE_PER_SECOND)
+    }
+    fn charge_limit(&mut self, now: u64, limit: u16) -> bool {
         let second = now / 1000;
         if second != self.second {
             self.second = second;
             self.used = 0;
         }
-        if self.used >= RATE_PER_SECOND {
+        if self.used >= limit {
             return false;
         }
         self.used += 1;
@@ -94,6 +97,8 @@ struct Room {
 #[derive(Default)]
 pub struct Region {
     rooms: BTreeMap<String, Room>,
+    private: Option<crate::private_lan::PrivateSubnet>,
+    ingress: Budget,
 }
 #[derive(Debug, PartialEq, Eq)]
 pub struct Response {
@@ -137,6 +142,18 @@ pub(crate) fn inner_valid(s: &str, session: u64, role: usize) -> bool {
     }
 }
 impl Region {
+    pub fn private_lan(subnet: crate::private_lan::PrivateSubnet) -> Self {
+        Self {
+            private: Some(subnet),
+            ..Self::default()
+        }
+    }
+    pub fn permits_service_endpoint(&self, endpoint: SocketAddr) -> bool {
+        match self.private {
+            Some(subnet) => endpoint == subnet.bind(),
+            None => crate::discovery::local_endpoint(endpoint),
+        }
+    }
     pub fn prune(&mut self, now: u64) {
         self.rooms.retain(|_, room| now < room.expires);
     }
@@ -178,11 +195,16 @@ impl Region {
         bytes: &[u8],
         mut random: impl FnMut() -> Option<[u8; 16]>,
     ) -> Option<Response> {
-        if bytes.len() > MAX_PACKET
-            || !source.is_ipv4()
-            || !source.ip().is_loopback()
-            || source.port() == 0
-        {
+        if bytes.len() > MAX_PACKET {
+            return None;
+        }
+        if let Some(subnet) = self.private {
+            // Bound unauthenticated work by a single global ingress budget,
+            // before any HMAC verification. No attacker-keyed state.
+            if !subnet.accepts(source) || !self.ingress.charge_limit(now, 4096) {
+                return None;
+            }
+        } else if !crate::discovery::local_endpoint(source) {
             return None;
         }
         let packet = std::str::from_utf8(bytes).ok()?;
