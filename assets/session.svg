@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="375" viewBox="0 0 960 375" role="img" aria-label="SummerLink reset state machine and reliable control delivery">
+<rect width="960" height="375" rx="22" fill="#111b2c"/>
+<g font-family="system-ui,sans-serif" fill="#e9efff">
+<text x="32" y="42" font-size="25" font-weight="bold">Session recovery &amp; reliable control</text>
+<text x="32" y="72" font-size="14" fill="#a7bad5">A successful USB transfer is not a game acknowledgement.</text>
+<g fill="#20364a" stroke="#64e1bd" stroke-width="1.5">
+<rect x="32" y="94" width="139" height="63" rx="9"/><rect x="189" y="94" width="139" height="63" rx="9"/><rect x="346" y="94" width="139" height="63" rx="9"/><rect x="503" y="94" width="139" height="63" rx="9"/><rect x="660" y="94" width="139" height="63" rx="9"/><rect x="817" y="94" width="111" height="63" rx="9"/>
+<path d="M171 126h18m139 0h18m139 0h18m139 0h18m139 0h18" stroke-width="3" fill="none"/>
+</g>
+<g font-size="14" text-anchor="middle" font-weight="bold">
+<text x="101" y="119">DTR ↑</text><text x="101" y="137" font-size="11" fill="#b7ccdc">Assert</text>
+<text x="258" y="119">DSR ↑</text><text x="258" y="137" font-size="11" fill="#b7ccdc">Poll</text>
+<text x="415" y="119">RX / TX purge</text><text x="415" y="137" font-size="11" fill="#b7ccdc">Device buffers</text>
+<text x="572" y="119">Local purge</text><text x="572" y="137" font-size="11" fill="#b7ccdc">Host barrier</text>
+<text x="729" y="119">DTR ↓</text><text x="729" y="137" font-size="11" fill="#b7ccdc">Release</text>
+<text x="872" y="119">DSR ↓</text><text x="872" y="137" font-size="11" fill="#b7ccdc">Activate</text>
+</g>
+<text x="32" y="185" fill="#eebd8a" font-size="13">Any failure → poisoned link; restart only after quiescence. Stale operation tokens cannot advance the reset.</text>
+<g fill="#263c50"><rect x="32" y="205" width="896" height="144" rx="11"/></g>
+<g font-size="14" font-weight="bold"><text x="57" y="229">ESP32 sender</text><text x="745" y="229">Game receiver</text></g>
+<g stroke="#64e1bd" stroke-width="3" fill="none"><path d="M180 250H745l-10 -6m10 6-10 6"/><path d="M180 305H745l-10 -6m10 6-10 6"/><path d="M745 331H180l10 -6m-10 6 10 6"/></g>
+<g font-size="12" text-anchor="middle" fill="#e9efff"><text x="462" y="245">DATA #42 → apply once</text><text x="462" y="300">Retry DATA #42 → suppress duplicate</text><text x="462" y="326">ACK #42 → confirmed</text></g>
+<path d="M745 277H375" stroke="#f19a91" stroke-width="2" stroke-dasharray="8 5"/><path d="M368 271l12 12m0-12-12 12" stroke="#f19a91" stroke-width="3"/><text x="462" y="271" font-size="12" fill="#f19a91">First ACK lost</text>
+</g>
+</svg>
