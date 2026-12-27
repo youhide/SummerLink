@@ -122,3 +122,65 @@ fn parser_matches_firmware_field_boundaries() {
     assert!(WifiFields::parse(&format!("{}\npassword\n\n", "x".repeat(33))).is_err());
     assert!(WifiFields::parse(&format!("ssid\n{}\n\n", "y".repeat(64))).is_err());
 }
+
+#[test]
+fn direct_pair_uses_complementary_addresses_and_rejects_bad_inputs() {
+    use summerlink_directory::pair::{build_direct_pair, DirectFields};
+    let input = |address: &str| format!("fixture ssid\nfixture passphrase\n42465\n{address}\n");
+    let parse = |address: &str| DirectFields::parse(&input(address)).unwrap();
+    for address in [
+        "127.0.0.1",
+        "8.8.8.8",
+        "0.0.0.0",
+        "::1",
+        "192.168.5.10:42465",
+    ] {
+        assert!(DirectFields::parse(&input(address)).is_err());
+    }
+    assert!(DirectFields::parse("fixture ssid\nfixture passphrase\n42465\n").is_err());
+    assert_eq!(
+        build_direct_pair(
+            0,
+            [parse("192.168.5.10"), parse("192.168.5.11")],
+            || panic!("invalid session")
+        )
+        .unwrap_err(),
+        PairError::Session
+    );
+    assert_eq!(
+        build_direct_pair(
+            42,
+            [parse("192.168.5.10"), parse("192.168.5.10")],
+            || panic!("duplicate address")
+        )
+        .unwrap_err(),
+        PairError::DuplicateEndpoint
+    );
+    assert_eq!(
+        build_direct_pair(42, [parse("192.168.5.10"), parse("192.168.5.11")], || Some(
+            [1; 32]
+        ))
+        .unwrap_err(),
+        PairError::GameEntropy
+    );
+    let pair = build_direct_pair(42, [parse("192.168.5.10"), parse("192.168.5.11")], || {
+        Some(key(90))
+    })
+    .unwrap();
+    for (role, record) in pair.iter().enumerate() {
+        let f: Vec<_> = record.lines().collect();
+        assert_eq!(f.len(), 8);
+        assert_eq!(
+            f[2],
+            if role == 0 {
+                "192.168.5.11"
+            } else {
+                "192.168.5.10"
+            }
+        );
+        assert_eq!(f[5], role.to_string());
+        assert_eq!(f[6], "000000000000002a");
+        assert_eq!(f[7], hex(&key(90)));
+        assert!(!record.ends_with("START\n"));
+    }
+}

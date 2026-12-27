@@ -1,6 +1,6 @@
 # Local provisioning
 
-SummerLink firmware has no compiled Wi-Fi credentials, peer address, UDP ports, player index, session ID or shared authentication key. The same enabled LAN firmware image can be configured for either player at runtime.
+SummerLink firmware has no compiled Wi-Fi credentials, peer address, UDP ports, player index, session ID or shared authentication key. The same enabled LAN firmware image can be configured for either player at runtime. Optional [owner-local paired provisioning](../server/pair.md#direct-lan-without-a-server) creates matching Direct-only UART field streams with a fresh shared key, without a server or hardware access. START remains manual.
 
 The UART setup runs only when USB host support is explicitly enabled in the firmware build. The default build does not start USB host or Wi-Fi. Before any field test, complete the [board and power review](hardware.md).
 

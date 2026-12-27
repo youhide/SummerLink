@@ -178,6 +178,47 @@ fn generated_private_pair_is_consumed_by_real_firmware_parser_and_game_auth() {
     assert!(proof.status.success());
     assert_eq!(String::from_utf8(proof.stdout).unwrap(),"generated role pair: firmware parser, explicit START gate, independent SLR1 keys and mutual SLN3 auth: PASS\n");
     assert!(proof.stderr.is_empty());
+    let direct0 = scratch.0.join("direct0.local");
+    let direct1 = scratch.0.join("direct1.local");
+    private(
+        &direct0,
+        "fixture network zero\nfixture passphrase zero\n\n192.168.5.10\n",
+    );
+    private(
+        &direct1,
+        "fixture network one\nfixture passphrase one\n42465\n192.168.5.11\n",
+    );
+    let dout0 = scratch.0.join("direct-uart0.local");
+    let dout1 = scratch.0.join("direct-uart1.local");
+    let direct_run = |session: &str| {
+        Command::new(env!("CARGO_BIN_EXE_summerlink-directory"))
+            .args(["provision-direct-pair", session])
+            .args([&direct0, &direct1, &dout0, &dout1])
+            .output()
+            .unwrap()
+    };
+    assert!(!direct_run("0000000000000000").status.success());
+    assert!(!dout0.exists() && !dout1.exists());
+    private(&dout1, "preserve");
+    assert!(!direct_run("1a2b3c4d5e6f7890").status.success() && !dout0.exists());
+    assert_eq!(fs::read_to_string(&dout1).unwrap(), "preserve");
+    fs::remove_file(&dout1).unwrap();
+    let ok = direct_run("1a2b3c4d5e6f7890");
+    assert!(ok.status.success() && ok.stdout.is_empty() && ok.stderr.is_empty());
+    for p in [&dout0, &dout1] {
+        assert_eq!(fs::metadata(p).unwrap().permissions().mode() & 0o777, 0o600);
+        let fields = fs::read_to_string(p).unwrap();
+        assert_eq!(fields.lines().count(), 8);
+        assert!(!fields.ends_with("START\n"));
+    }
+    let proof = Command::new(&binary)
+        .args([&dout0, &dout1])
+        .arg("direct")
+        .output()
+        .unwrap();
+    assert!(proof.status.success());
+    assert_eq!(String::from_utf8(proof.stdout).unwrap(),"generated direct pair: firmware parser, explicit START gate, complementary peers and mutual SLN3 auth: PASS\n");
+    assert!(proof.stderr.is_empty());
     // Repeating with fresh output paths produces a new independent game key.
     let repeat0 = scratch.0.join("repeat0.local");
     let repeat1 = scratch.0.join("repeat1.local");

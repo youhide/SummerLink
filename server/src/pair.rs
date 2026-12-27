@@ -1,7 +1,10 @@
 //! Owner-local generation of firmware UART field bundles. No network
 //! operation, automatic START command, game key logging or role-file mutation.
 use crate::{hex, private_lan::private_endpoint, token, unhex};
-use std::{fmt, net::SocketAddr};
+use std::{
+    fmt,
+    net::{IpAddr, SocketAddr},
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PairError {
@@ -11,6 +14,9 @@ pub enum PairError {
     DuplicateRoleKey,
     WifiFields,
     GameEntropy,
+    DirectFields,
+    DuplicateEndpoint,
+    Session,
 }
 impl fmt::Display for PairError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -25,6 +31,9 @@ impl fmt::Display for PairError {
                 "invalid Wi-Fi fields: expected SSID, WPA2 passphrase and local UDP port"
             }
             Self::GameEntropy => "fresh independent game key could not be generated",
+            Self::DirectFields => "invalid direct fields: expected SSID, WPA2 passphrase, local UDP port and local private IPv4",
+            Self::DuplicateEndpoint => "direct players must have distinct private IPv4 addresses",
+            Self::Session => "expected a nonzero 16-digit hexadecimal game session",
         })
     }
 }
@@ -151,6 +160,63 @@ pub fn build_pair(
             hex(&game),
             r.room,
             hex(&r.key)
+        )
+    }))
+}
+
+/// Owner-local station configuration for the first direct-LAN game.
+/// The actual DHCP prefix and assigned address are checked by the firmware.
+pub struct DirectFields {
+    wifi: WifiFields,
+    address: IpAddr,
+}
+impl DirectFields {
+    pub fn parse(input: &str) -> Result<Self, PairError> {
+        let err = PairError::DirectFields;
+        if input.len() > 144 {
+            return Err(err);
+        }
+        let (wifi, address) = input
+            .strip_suffix('\n')
+            .unwrap_or(input)
+            .rsplit_once('\n')
+            .ok_or(err)?;
+        let wifi = WifiFields::parse(&format!("{wifi}\n")).map_err(|_| err)?;
+        let address: IpAddr = address.parse().map_err(|_| err)?;
+        if !private_endpoint(SocketAddr::new(address, wifi.local_port)) {
+            return Err(err);
+        }
+        Ok(Self { wifi, address })
+    }
+}
+/// The two output streams target the direct-only firmware (no mode line).
+/// A non-secret session ID is shared with the original homebrew pair builder.
+pub fn build_direct_pair(
+    session: u64,
+    peers: [DirectFields; 2],
+    random: impl FnOnce() -> Option<[u8; 32]>,
+) -> Result<[String; 2], PairError> {
+    if session == 0 {
+        return Err(PairError::Session);
+    }
+    if peers[0].address == peers[1].address {
+        return Err(PairError::DuplicateEndpoint);
+    }
+    let game = random()
+        .filter(crate::varied_key)
+        .ok_or(PairError::GameEntropy)?;
+    Ok(std::array::from_fn(|i| {
+        let local = &peers[i];
+        let remote = &peers[1 - i];
+        format!(
+            "{}\n{}\n{}\n{}\n{}\n{}\n{session:016x}\n{}\n",
+            local.wifi.ssid,
+            local.wifi.password,
+            remote.address,
+            local.wifi.local_port,
+            remote.wifi.local_port,
+            i,
+            hex(&game)
         )
     }))
 }

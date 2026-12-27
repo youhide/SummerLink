@@ -1,5 +1,26 @@
 # Paired private firmware provisioning
 
+There are two owner-local helpers: `provision-direct-pair` for serverless Direct firmware, and `provision-pair` for optional RELAY mode. Neither sends START or connects to hardware.
+
+## Direct LAN without a server
+
+Use the original homebrew pair's fresh 16-digit nonzero session ID (see [first run](../docs/getting-started.md#5-prepare-the-first-original-homebrew-game)). The same identifier is passed to this helper. It is not an authentication secret.
+
+Prepare two owner-private files in an owner-only directory: four LF-delimited lines per player, in this order: SSID, WPA2 passphrase, local UDP port (blank for 42464), and the bridge's own verified private IPv4 address. The addresses must be distinct; actual assigned addresses and the wholly private directly connected prefix are checked by firmware at runtime. The helper cannot verify DHCP or the physical interface offline. Use the private terminal entry and permission guidance below; append the local IPv4 as the fourth line before saving, never print or log the passphrase.
+
+From the repository root (Bash, after setting `direct_dir` as in the first-run guide):
+
+```sh
+session="$(cat "$direct_dir/session-id.local")"
+cargo run --manifest-path server/Cargo.toml --locked -- provision-direct-pair \
+  "$session" "$direct_dir/direct0.local" "$direct_dir/direct1.local" \
+  "$direct_dir/uart0.local" "$direct_dir/uart1.local"
+```
+
+The command creates a fresh shared 256-bit game HMAC key and complementary eight-line UART streams for Direct-only firmware: SSID, passphrase, **other** player's private IPv4, local UDP port, other player's UDP port, role (0 or 1), session ID and game key. It refuses existing output files, stages complete private mode-0600 streams before publishing and prints no credentials. Use both only after a successful command. Do not use these streams with a relay-enabled firmware unless its DIRECT mode has already been selected manually. No serial access, START, role admission, server, networking or hardware action is performed. The two files are sensitive credentials; follow the same private handling and discard rules below.
+
+## Regional relay
+
 The `provision-pair` helper turns two matching regional room credentials into two private UART input files for the optional ESP32-S3 RELAY mode. It creates a fresh 256-bit game HMAC secret shared by the pair, independently of their two regional role keys. No network, serial port, hardware, server request or cloud service is accessed by the helper.
 
 ## Prepare input files
@@ -68,4 +89,4 @@ cargo test --locked --test pair_process
 
 The native tests verify matching room/session/endpoint/roles, separate keys, strict Wi-Fi field limits, and exact UART field order. The process test generates real random regional role credentials through the broker with a synthetic private subnet, runs the CLI using private files, verifies mode-0600 outputs, rejects overwrites, insecure inputs/output directories and symbolic-link inputs, verifies interrupted writes with an OS file-size limit cannot publish empty UART files, and checks that no credentials are printed.
 
-The generated streams are then consumed by the existing C firmware setup parser. The test proves that the parser remains at the explicit confirmation step, authorizes START only inside the host simulation, initializes independent SLR1 credentials, performs mutual SLN3 game authentication with the generated shared key, and rejects forged and replayed game packets. Repeated generation produces a different game key. No device, actual private interface or real network credentials are involved.
+The generated streams are then consumed by the existing C firmware setup parser. The test proves that the parser remains at the explicit confirmation step, authorizes START only inside the host simulation, initializes independent SLR1 credentials, performs mutual SLN3 game authentication with the generated shared key, and rejects forged and replayed game packets. The process test also creates a Direct pair, verifies complementary addresses and ports, rejects a zero session and output collision, feeds both streams into the actual Direct firmware parser, and checks mutual SLN3 authentication plus forged/replayed datagram rejection. The direct unit tests cover malformed endpoints, duplicate addresses, invalid session and degenerate entropy. Repeated generation produces a different game key. No device, actual private interface or real network credentials are involved.

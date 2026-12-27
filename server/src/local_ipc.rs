@@ -328,3 +328,27 @@ pub fn provision_pair(
     let output_files = [new_output(output_files[0])?, new_output(output_files[1])?];
     publish_private_pair(output_files, [&bundle[0], &bundle[1]])
 }
+
+pub fn provision_direct_pair(
+    session: &str,
+    inputs: [&Path; 2],
+    output_files: [&Path; 2],
+) -> io::Result<()> {
+    use summerlink_directory::{
+        pair::{build_direct_pair, DirectFields, PairError},
+        unhex,
+    };
+    let err = |e: PairError| io::Error::new(io::ErrorKind::InvalidInput, e.to_string());
+    let session = u64::from_be_bytes(unhex(session).ok_or_else(|| err(PairError::Session))?);
+    let read = |path: &Path| {
+        let meta = fs::symlink_metadata(path)?;
+        read_private(path, meta.uid(), 144)
+    };
+    let peers = [
+        DirectFields::parse(&read(inputs[0])?).map_err(err)?,
+        DirectFields::parse(&read(inputs[1])?).map_err(err)?,
+    ];
+    let output_files = [new_output(output_files[0])?, new_output(output_files[1])?];
+    let bundle = build_direct_pair(session, peers, || random().ok()).map_err(err)?;
+    publish_private_pair(output_files, [&bundle[0], &bundle[1]])
+}

@@ -1,6 +1,6 @@
 # SummerLink network services
 
-The open/community hosting architecture separates **discovery**, **regional rendezvous** and **game traffic**. Local authenticated LAN multiplayer in the firmware remains independent of all servers.
+The open/community hosting architecture separates **discovery**, **regional rendezvous** and **game traffic**. Local authenticated LAN multiplayer in the firmware remains independent of all servers. The [owner-local Direct pair helper](pair.md#direct-lan-without-a-server) creates complementary private UART streams without a running server.
 
 | Plane | Responsibility | Availability |
 |---|---|---|

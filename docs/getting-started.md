@@ -168,7 +168,7 @@ The identity/version probe performs FTDI reset/handshake and read-only SC64 iden
 
 Begin with Direct mode, after both read-only probes pass. Both game images must share a fresh game session identifier but have complementary roles. The shared game authentication key is separate from the session identifier; it is never built into the ROM.
 
-In a private directory outside the repository, create a fresh session ID and game key using an operating-system CSPRNG. The session ID may be used in the build command; the key must never be printed, passed as a command-line argument, or stored in the repository.
+In a private directory outside the repository, create a fresh session ID using an operating-system CSPRNG. Generate the game key separately only for manual setup; the optional paired provisioning helper generates it itself. The session ID may be used in the build command; the key must never be printed, passed as a command-line argument, or stored in the repository.
 
 ```bash
 direct_dir="$HOME/.summerlink-local/direct-session"
@@ -179,7 +179,6 @@ direct_dir="$HOME/.summerlink-local/direct-session"
     mkdir -p "$HOME/.summerlink-local"
     mkdir "$direct_dir"
     openssl rand -hex 8 > "$direct_dir/session-id.local"
-    openssl rand -hex 32 > "$direct_dir/game-key.local"
 )
 ```
 
@@ -207,7 +206,9 @@ Build and flash the Direct profile on each reviewed bridge with the cartridge di
 
 Before authorization, arrange stable, verified DHCP addresses for both bridges on the same trusted private subnet. The station addresses must be known to both players; use the router's DHCP reservation workflow and verified station identities rather than guesses. Do not enable Internet port forwarding, route across subnets, or substitute a public server.
 
-Open each local private UART terminal. Enter the following fields, one line at a time, using [local provisioning](local-setup.md). If using the relay-enabled build instead, select DIRECT first; the direct-only build starts with the SSID.
+For Direct-only firmware, the [owner-local paired provisioning helper](../server/pair.md#direct-lan-without-a-server) can prepare both complementary UART streams using the session ID from step 5. It independently generates their shared game key without any server or serial connection. Use only after successful pair generation. Alternatively, for manual setup generate the fresh key in the private session directory with `(umask 077; set -o noclobber; openssl rand -hex 32 > "$direct_dir/game-key.local")` in Bash. Choose one key source; never mix a generated pair with a different manual key.
+
+Open each local private UART terminal. Enter the corresponding prepared stream or the following manual fields, one line at a time, using [local provisioning](local-setup.md). If using the relay-enabled build instead, select DIRECT first; the direct-only build starts with the SSID.
 
 | Field | Player 0 bridge | Player 1 bridge |
 |---|---|---|

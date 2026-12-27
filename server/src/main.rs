@@ -356,6 +356,11 @@ fn main() -> io::Result<()> {
             [Path::new(&args[4]), Path::new(&args[5])],
             [Path::new(&args[6]), Path::new(&args[7])],
         ),
+        Some("provision-direct-pair") if args.len() == 7 => local_ipc::provision_direct_pair(
+            &args[2],
+            [Path::new(&args[3]), Path::new(&args[4])],
+            [Path::new(&args[5]), Path::new(&args[6])],
+        ),
         Some("relay-peer") if args.len() == 5 => {
             relay_peer(&args[2], addr(&args[3])?, addr(&args[4])?)
         }
@@ -368,7 +373,7 @@ fn main() -> io::Result<()> {
         }
         Some("list") if args.len() == 3 => list(addr(&args[2])?),
         _ => {
-            eprintln!("usage: summerlink-directory catalog LOOPBACK:PORT PRIVATE_CONFIG | region LOOPBACK:PORT PRIVATE_ROOMS [CATALOG:PORT ID PRIVATE_KEY] | region-local LOOPBACK:PORT PRIVATE_ROOMS BROKER_DIRECTORY [CATALOG:PORT ID PRIVATE_KEY] | region-lan PRIVATE_IP:PORT INTERFACE PRIVATE_ROOMS [BROKER_DIRECTORY] | create-room BROKER_DIRECTORY ROLE_FILE INVITE_FILE | join-room BROKER_DIRECTORY INVITE_FILE ROLE_FILE | provision-pair ROLE_A ROLE_B WIFI_0 WIFI_1 UART_0 UART_1 | relay-peer ROLE_FILE LOCAL:PORT GAME:PORT | list LOOPBACK:PORT | select LOOPBACK:PORT | probe LOOPBACK:PORT");
+            eprintln!("usage: summerlink-directory catalog LOOPBACK:PORT PRIVATE_CONFIG | region LOOPBACK:PORT PRIVATE_ROOMS [CATALOG:PORT ID PRIVATE_KEY] | region-local LOOPBACK:PORT PRIVATE_ROOMS BROKER_DIRECTORY [CATALOG:PORT ID PRIVATE_KEY] | region-lan PRIVATE_IP:PORT INTERFACE PRIVATE_ROOMS [BROKER_DIRECTORY] | create-room BROKER_DIRECTORY ROLE_FILE INVITE_FILE | join-room BROKER_DIRECTORY INVITE_FILE ROLE_FILE | provision-pair ROLE_A ROLE_B WIFI_0 WIFI_1 UART_0 UART_1 | provision-direct-pair SESSION LOCAL_0 LOCAL_1 UART_0 UART_1 | relay-peer ROLE_FILE LOCAL:PORT GAME:PORT | list LOOPBACK:PORT | select LOOPBACK:PORT | probe LOOPBACK:PORT");
             Err(invalid())
         }
     }
