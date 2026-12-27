@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="365" viewBox="0 0 960 365" role="img" aria-label="USB host adapter gates and application envelope">
 <rect width="960" height="365" rx="22" fill="#111b2c"/>
 <g font-family="system-ui,sans-serif" fill="#e9efff">
-<text x="32" y="45" font-size="26" font-weight="bold">USB host adapter · Study 003</text>
+<text x="32" y="45" font-size="26" font-weight="bold">USB host adapter · readiness gates</text>
 <text x="32" y="72" font-size="14" fill="#a7bad5">Strict gates before any cooperative application data. Linux fixtures only.</text>
 <g stroke="#64e1bd" stroke-width="2" fill="#20364a">
 <rect x="32" y="97" width="160" height="72" rx="10"/><rect x="216" y="97" width="160" height="72" rx="10"/><rect x="400" y="97" width="160" height="72" rx="10"/><rect x="584" y="97" width="160" height="72" rx="10"/><rect x="768" y="97" width="160" height="72" rx="10"/>

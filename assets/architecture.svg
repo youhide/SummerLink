@@ -15,7 +15,7 @@
 </g>
 <rect x="32" y="257" width="896" height="53" rx="12" fill="#263c50"/>
 <circle cx="52" cy="283" r="7" fill="#64e1bd"/>
-<text x="70" y="280" font-size="14" font-weight="bold">Study 001 · Linux proof</text>
+<text x="70" y="280" font-size="14" font-weight="bold">Linux validation · portable transport</text>
 <text x="70" y="299" font-size="13" fill="#bbc9dc">Mock USB packets → bounded parser · Real loopback UDP → two synchronized input consumers. Hardware path untested.</text>
 </g>
 </svg>

@@ -1,1 +1,7 @@
 build/
+firmware/esp32s3/sdkconfig*
+!firmware/esp32s3/sdkconfig.defaults
+*.z64
+*.elf
+*.bin
+*.map

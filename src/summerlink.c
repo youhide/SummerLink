@@ -104,19 +104,28 @@ size_t sl_encode(uint8_t out[SL_UDP_MAX], uint64_t sid, unsigned player, uint32_
     }
     return 18+4*n;
 }
-sl_result sl_receive(sl_lockstep *s, unsigned expected, const uint8_t *p, size_t n) {
-    if (s->failed || n<18 || expected>1 || memcmp(p,"SL01",4) ||
+sl_result sl_decode_inputs(uint64_t session,unsigned expected,const uint8_t *p,size_t n,sl_input_packet *out) {
+    if (n<18 || expected>1 || memcmp(p,"SL01",4) ||
         p[12]!=expected || !p[13] || p[13]>SL_WINDOW || n!=18u+4u*p[13]) return SL_BAD;
-    if ((((uint64_t)be32(p+4)<<32)|be32(p+8))!=s->session) return SL_STALE;
+    if ((((uint64_t)be32(p+4)<<32)|be32(p+8))!=session) return SL_STALE;
     uint32_t start=be32(p+14);
     if (p[13]>UINT32_MAX-start) return SL_BAD;
+    sl_input_packet packet={.first=start,.count=p[13],.player=p[12]};
     for (size_t i=0;i<p[13];++i) {
         const uint8_t *q=p+18+4*i;
         int x=q[2], y=q[3]; if (x>127) x-=256; if (y>127) y-=256;
-        sl_input in={(uint16_t)((q[0]<<8)|q[1]),(int8_t)x,(int8_t)y};
-        sl_result r=sl_put(s,expected,start+(uint32_t)i,in);
+        packet.input[i]=(sl_input){(uint16_t)((q[0]<<8)|q[1]),(int8_t)x,(int8_t)y};
+    }
+    *out=packet; return SL_OK;
+}
+sl_result sl_receive(sl_lockstep *s, unsigned expected, const uint8_t *p, size_t n) {
+    if(s->failed) return SL_BAD;
+    sl_input_packet packet;
+    sl_result result=sl_decode_inputs(s->session,expected,p,n,&packet);
+    if(result!=SL_OK) return result;
+    for (size_t i=0;i<packet.count;++i) {
+        sl_result r=sl_put(s,expected,packet.first+(uint32_t)i,packet.input[i]);
         if (r==SL_BAD || r==SL_CONFLICT) return r;
-        /* Old and too-far-ahead entries are dropped individually. */
     }
     return SL_OK;
 }

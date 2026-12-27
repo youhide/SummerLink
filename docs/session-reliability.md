@@ -1,10 +1,10 @@
-# Study 002 — reset discipline and reliable application delivery
+# Session recovery and reliable delivery
 
 ![Reset and acknowledged application delivery sequence](../assets/session.svg)
 
 ## Why two different protocols?
 
-A cartridge byte stream and a real-time game tick have different requirements. A corrupted or interrupted USB command needs a reliable reset boundary. A discrete application message, such as session configuration, must be acknowledged by the receiving application rather than mistaken for a successful USB transfer. For frequent controller input, the redundant sliding UDP frame windows from [Study 001](001-transport.md) avoid serializing every game tick behind an individual acknowledgment. The bounded stop-and-wait envelope here is for discrete cooperative messages; it is **not** the high-frequency game-input transport.
+A cartridge byte stream and a real-time game tick have different requirements. A corrupted or interrupted USB command needs a reliable reset boundary. A discrete application message, such as session configuration, must be acknowledged by the receiving application rather than mistaken for a successful USB transfer. For frequent controller input, the redundant sliding UDP frame windows from [transport and multiplayer architecture](transport.md) avoid serializing every game tick behind an individual acknowledgment. The bounded stop-and-wait envelope here is for discrete cooperative messages; it is **not** the high-frequency game-input transport.
 
 ## FTDI reset controller
 
@@ -36,9 +36,9 @@ This provides at-most-once application of a message **within one live receiver s
 
 The test contains no cryptography and the session number is not authenticated. For Internet multiplayer, authenticate all session establishment and network traffic using a reviewed transport. Use independent channels for control events and real-time input, bounded queue sizes, and application-level identity/version checks.
 
-## Evidence
+## Linux validation
 
-Linux GCC 14.2.0, local synchronous simulated control completions and application deliveries, plus regression of the original UDP loopback study. Run:
+Linux GCC 14.2.0, local synchronous simulated control completions and application deliveries, plus regression of the original UDP loopback test. Run:
 
 ```sh
 make test

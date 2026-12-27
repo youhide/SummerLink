@@ -11,6 +11,8 @@ test:
 	$(BUILD)/session-test
 	$(CC) $(CFLAGS) -Isrc src/summerlink.c src/session.c src/host.c tests/host_test.c -o $(BUILD)/host-test
 	$(BUILD)/host-test
+	$(CC) $(CFLAGS) -Isrc src/summerlink.c src/session.c src/host.c src/game.c tests/game_test.c -o $(BUILD)/game-test
+	$(BUILD)/game-test
 sanitize:
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(SANITIZE) -Isrc src/summerlink.c tests/test.c -o $(BUILD)/sanitize
@@ -19,5 +21,7 @@ sanitize:
 	$(BUILD)/session-sanitize
 	$(CC) $(CFLAGS) $(SANITIZE) -Isrc src/summerlink.c src/session.c src/host.c tests/host_test.c -o $(BUILD)/host-sanitize
 	$(BUILD)/host-sanitize
+	$(CC) $(CFLAGS) $(SANITIZE) -Isrc src/summerlink.c src/session.c src/host.c src/game.c tests/game_test.c -o $(BUILD)/game-sanitize
+	$(BUILD)/game-sanitize
 clean:
-	rm -f $(BUILD)/test $(BUILD)/sanitize $(BUILD)/session-test $(BUILD)/session-sanitize $(BUILD)/host-test $(BUILD)/host-sanitize
+	rm -f $(BUILD)/test $(BUILD)/sanitize $(BUILD)/session-test $(BUILD)/session-sanitize $(BUILD)/host-test $(BUILD)/host-sanitize $(BUILD)/game-test $(BUILD)/game-sanitize

@@ -37,7 +37,7 @@ sl_result sl_usb_describe(const uint8_t *d,size_t dn,const uint8_t *c,size_t cn,
 
 static sl_result fault(sl_host *h) {
     sl_timeout(&h->stream); sl_hs_disconnect(&h->handshake); sl_app_disconnect(&h->app);
-    h->out_pending=h->awaiting_response=false; h->state=SL_HOST_FAULT; return SL_BAD;
+    h->out_pending=h->awaiting_response=false; h->input_pending=false; h->game_enabled=false; h->state=SL_HOST_FAULT; return SL_BAD;
 }
 static sl_result active_epoch(sl_host *h,uint64_t epoch) {
     return h->epoch==epoch && h->state!=SL_HOST_OFFLINE && h->state!=SL_HOST_FAULT ? SL_OK:SL_STALE;
@@ -127,6 +127,19 @@ static bool frame(void *ctx,sl_kind k,uint8_t id,const uint8_t *p,size_t n) {
     if(id=='G') return false; /* Uncorrelated discard: fail closed. */
     if(id!='U' || h->state!=SL_HOST_APP || p[0]!=h->datatype) return true;
     if(n<4) return false;
+    if(h->game_enabled && n>=8 && !memcmp(p+4,"SL01",4)) {
+        sl_input_packet packet;
+        sl_result r=sl_decode_inputs(h->app.session,h->local_player,p+4,n-4,&packet);
+        if(r==SL_STALE) return true;
+        if(r!=SL_OK) return false;
+        /* Bounded one-packet mailbox. Caller drains promptly; preserve the
+           pending packet rather than silently overwrite it. Redundant game
+           windows can retransmit any later dropped input. */
+        if(!h->input_pending) {
+            memcpy(h->input_packet,p+4,n-4); h->input_length=n-4; h->input_pending=true;
+        }
+        return true;
+    }
     sl_result r=sl_app_ack(&h->app,p+4,n-4);
     if(r==SL_STALE) return true;
     if(r!=SL_OK || !h->awaiting_response) return false;
@@ -142,6 +155,18 @@ sl_result sl_host_arm_app(sl_host *h,uint64_t session,uint8_t datatype) {
     if(h->state!=SL_HOST_READ_ONLY || h->out_pending || h->awaiting_response ||
        !session || session==h->app.session) return SL_BAD;
     sl_app_sender_init(&h->app,session); h->datatype=datatype; h->state=SL_HOST_APP; return SL_OK;
+}
+sl_result sl_host_arm_game(sl_host *h,uint64_t session,uint8_t datatype,unsigned player) {
+    if(player>1) return SL_BAD;
+    sl_result r=sl_host_arm_app(h,session,datatype);
+    if(r==SL_OK) { h->local_player=player; h->game_enabled=true; }
+    return r;
+}
+sl_result sl_host_take_input(sl_host *h,uint8_t out[SL_UDP_MAX],size_t *len) {
+    if(h->state!=SL_HOST_APP || !h->game_enabled) return SL_BAD;
+    if(!h->input_pending) return SL_WAIT;
+    memcpy(out,h->input_packet,h->input_length); *len=h->input_length; h->input_pending=false;
+    return SL_OK;
 }
 sl_result sl_host_queue_app(sl_host *h,const uint8_t *p,size_t n) {
     if(h->state!=SL_HOST_APP) return SL_BAD;

@@ -1,0 +1,10 @@
+menu "SummerLink"
+config SUMMERLINK_ENABLE_USB_PROBE
+    bool "Enable USB host read-only probe on a reviewed board"
+    default n
+    help
+        Leave disabled until external VBUS power and reverse-current protection
+        have been validated for the specific ESP32-S3 board and cartridge.
+        This firmware only sends FTDI reset/control and SC64 identity/version
+        queries; it does not enable application writes.
+endmenu
