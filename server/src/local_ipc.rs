@@ -1,0 +1,264 @@
+//! Owner-private bounded filesystem mailbox. No network listener or public
+//! credential channel; polling never waits on another process.
+use std::{
+    fs::{self, File, OpenOptions},
+    io::{self, Read, Write},
+    net::SocketAddr,
+    os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt},
+    path::{Path, PathBuf},
+    time::{Duration, Instant},
+};
+use summerlink_directory::{
+    broker::{Broker, MAX_REQUEST, MAX_RESPONSE},
+    hex,
+    region::Region,
+    unhex,
+};
+const SLOTS: usize = 8;
+fn invalid() -> io::Error {
+    io::Error::new(
+        io::ErrorKind::InvalidInput,
+        "invalid private broker request or file",
+    )
+}
+fn random<const N: usize>() -> io::Result<[u8; N]> {
+    let mut a = [0; N];
+    File::open("/dev/urandom")?.read_exact(&mut a)?;
+    Ok(a)
+}
+fn private_directory(path: &Path) -> io::Result<(PathBuf, u32)> {
+    let path = path.canonicalize()?;
+    let m = fs::metadata(&path)?;
+    if !m.is_dir() || m.permissions().mode() & 0o077 != 0 {
+        return Err(invalid());
+    }
+    Ok((path, m.uid()))
+}
+fn reserve(path: &Path) -> io::Result<File> {
+    OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(path)
+}
+fn read_private(path: &Path, owner: u32, max: usize) -> io::Result<String> {
+    let m = fs::symlink_metadata(path)?;
+    if !m.is_file() || m.uid() != owner || m.permissions().mode() & 0o077 != 0 {
+        return Err(invalid());
+    }
+    let f = File::open(path)?;
+    let opened = f.metadata()?;
+    if opened.dev() != m.dev() || opened.ino() != m.ino() {
+        return Err(invalid());
+    }
+    let mut text = String::new();
+    f.take((max + 1) as u64).read_to_string(&mut text)?;
+    if text.len() > max {
+        return Err(invalid());
+    }
+    Ok(text)
+}
+fn write_new(path: &Path, text: &str) -> io::Result<()> {
+    let mut f = reserve(path)?;
+    f.write_all(text.as_bytes())
+}
+fn publish(temp: &Path, target: &Path, text: &str) -> io::Result<()> {
+    write_new(temp, text)?;
+    let result = fs::hard_link(temp, target); // atomic publish, never overwrite
+    let _ = fs::remove_file(temp);
+    result
+}
+struct Marker(PathBuf);
+impl Drop for Marker {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}
+fn slot_lock(dir: &Path, i: usize) -> PathBuf {
+    dir.join(format!("slot-{i}.lock"))
+}
+fn packet_path(dir: &Path, i: usize, nonce: &str, kind: &str) -> PathBuf {
+    dir.join(format!("slot-{i}-{nonce}.{kind}"))
+}
+pub struct LocalBroker {
+    dir: PathBuf,
+    _marker: Marker,
+    broker: Broker,
+    owner: u32,
+}
+impl LocalBroker {
+    pub fn bind(path: &Path) -> io::Result<Self> {
+        let (dir, owner) = private_directory(path)?;
+        let active = dir.join("service.active");
+        write_new(&active, "SLB1")?;
+        Ok(Self {
+            dir,
+            _marker: Marker(active),
+            broker: Broker::default(),
+            owner,
+        })
+    }
+    pub fn poll(&mut self, now: u64, region: &mut Region, endpoint: SocketAddr) {
+        self.broker.prune(now, region);
+        // Exactly eight known slot locks are examined per iteration: no
+        // directory scan, no caller-supplied path and no blocking connection.
+        for i in 0..SLOTS {
+            let lock = slot_lock(&self.dir, i);
+            let Ok(nonce) = read_private(&lock, self.owner, 32) else {
+                continue;
+            };
+            if unhex::<16>(&nonce).is_none() {
+                continue;
+            }
+            let req = packet_path(&self.dir, i, &nonce, "request");
+            let Ok(request) = read_private(&req, self.owner, MAX_REQUEST) else {
+                continue;
+            };
+            if fs::remove_file(&req).is_err() {
+                continue;
+            } // consume exactly once
+            if read_private(&lock, self.owner, 32).ok().as_deref() != Some(&nonce) {
+                continue;
+            }
+            let response = self
+                .broker
+                .handle(now, region, endpoint, request.as_bytes(), || random().ok())
+                .unwrap_or_else(|| "SLB1 rejected".into());
+            let resp = packet_path(&self.dir, i, &nonce, "response");
+            let tmp = packet_path(&self.dir, i, &nonce, "response-tmp");
+            let _ = publish(&tmp, &resp, &response);
+            if read_private(&lock, self.owner, 32).ok().as_deref() != Some(&nonce) {
+                let _ = fs::remove_file(resp);
+            }
+        }
+    }
+}
+struct Slot {
+    dir: PathBuf,
+    index: usize,
+    nonce: String,
+    owner: u32,
+}
+impl Drop for Slot {
+    fn drop(&mut self) {
+        for kind in ["request", "request-tmp", "response", "response-tmp"] {
+            let _ = fs::remove_file(packet_path(&self.dir, self.index, &self.nonce, kind));
+        }
+        let lock = slot_lock(&self.dir, self.index);
+        if read_private(&lock, self.owner, 32).ok().as_deref() == Some(&self.nonce) {
+            let _ = fs::remove_file(lock);
+        }
+    }
+}
+fn exchange(path: &Path, request: &str) -> io::Result<String> {
+    let (dir, owner) = private_directory(path)?;
+    if read_private(&dir.join("service.active"), owner, 4)? != "SLB1" {
+        return Err(invalid());
+    }
+    let nonce = hex(&random::<16>()?);
+    let mut slot = None;
+    for i in 0..SLOTS {
+        match reserve(&slot_lock(&dir, i)) {
+            Ok(mut f) => {
+                f.write_all(nonce.as_bytes())?;
+                slot = Some(Slot {
+                    dir: dir.clone(),
+                    index: i,
+                    nonce: nonce.clone(),
+                    owner,
+                });
+                break;
+            }
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    let slot =
+        slot.ok_or_else(|| io::Error::new(io::ErrorKind::WouldBlock, "local broker busy"))?;
+    let req = packet_path(&dir, slot.index, &nonce, "request");
+    let tmp = packet_path(&dir, slot.index, &nonce, "request-tmp");
+    let resp = packet_path(&dir, slot.index, &nonce, "response");
+    publish(&tmp, &req, request)?;
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        match read_private(&resp, owner, MAX_RESPONSE) {
+            Ok(value) => return Ok(value),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e),
+        }
+        if Instant::now() >= deadline {
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                "local broker timed out",
+            ));
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+fn credential(fields: &[&str], role: u8) -> io::Result<String> {
+    if unhex::<8>(fields[2]).is_none()
+        || unhex::<8>(fields[3]).is_none()
+        || !fields[4]
+            .parse::<SocketAddr>()
+            .is_ok_and(summerlink_directory::discovery::local_endpoint)
+        || unhex::<32>(fields[5]).is_none()
+    {
+        return Err(invalid());
+    }
+    Ok(format!(
+        "SLB1 credentials {} {} {} {role} {}\n",
+        fields[2], fields[3], fields[4], fields[5]
+    ))
+}
+pub fn create(path: &Path, role_file: &Path, invite_file: &Path) -> io::Result<()> {
+    let mut role = reserve(role_file)?;
+    let mut invite = match reserve(invite_file) {
+        Ok(f) => f,
+        Err(e) => {
+            let _ = fs::remove_file(role_file);
+            return Err(e);
+        }
+    };
+    let result = (|| {
+        let response = exchange(path, "SLB1 create")?;
+        let f: Vec<_> = response.split(' ').collect();
+        if f.len() != 8 || f[0] != "SLB1" || f[1] != "created" || unhex::<32>(f[6]).is_none() {
+            return Err(invalid());
+        }
+        let record = credential(&f, 0)?;
+        role.write_all(record.as_bytes())?;
+        invite.write_all(format!("{} {}\n", f[2], f[6]).as_bytes())?;
+        role.sync_all()?;
+        invite.sync_all()
+    })();
+    if result.is_err() {
+        drop(role);
+        drop(invite);
+        let _ = fs::remove_file(role_file);
+        let _ = fs::remove_file(invite_file);
+    }
+    result
+}
+pub fn join(path: &Path, invite_file: &Path, role_file: &Path) -> io::Result<()> {
+    let m = fs::symlink_metadata(invite_file)?;
+    let input = read_private(invite_file, m.uid(), 128)?;
+    let f: Vec<_> = input.trim_end_matches('\n').split(' ').collect();
+    if f.len() != 2 || unhex::<8>(f[0]).is_none() || unhex::<32>(f[1]).is_none() {
+        return Err(invalid());
+    }
+    let mut role = reserve(role_file)?;
+    let result = (|| {
+        let response = exchange(path, &format!("SLB1 join {} {}", f[0], f[1]))?;
+        let r: Vec<_> = response.split(' ').collect();
+        if r.len() != 7 || r[0] != "SLB1" || r[1] != "joined" || r[2] != f[0] {
+            return Err(invalid());
+        }
+        role.write_all(credential(&r, 1)?.as_bytes())?;
+        role.sync_all()
+    })();
+    if result.is_err() {
+        drop(role);
+        let _ = fs::remove_file(role_file);
+    }
+    result
+}

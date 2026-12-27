@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 use std::fs::File;
+use std::path::Path;
+mod local_ipc;
 use std::io::{self, Read};
 use std::net::{SocketAddr, UdpSocket};
 use std::os::unix::fs::PermissionsExt;
@@ -64,7 +66,12 @@ fn catalog(bind: SocketAddr, path: &str) -> io::Result<()> {
         }
     }
 }
-fn region(bind: SocketAddr, path: &str, mut registration: Option<Registration>) -> io::Result<()> {
+fn region(
+    bind: SocketAddr,
+    path: &str,
+    mut registration: Option<Registration>,
+    broker_path: Option<&Path>,
+) -> io::Result<()> {
     use summerlink_directory::region::{Region, MAX_PACKET};
     let mut region = Region::default();
     let contents = private_file(path)?;
@@ -84,15 +91,19 @@ fn region(bind: SocketAddr, path: &str, mut registration: Option<Registration>) 
             return Err(invalid());
         }
     }
-    if contents.is_empty() {
+    if contents.is_empty() && broker_path.is_none() {
         return Err(invalid());
     }
     let socket = UdpSocket::bind(bind)?;
+    let mut broker = broker_path.map(local_ipc::LocalBroker::bind).transpose()?;
     socket.set_read_timeout(Some(Duration::from_millis(25)))?;
     let start = Instant::now();
     let mut buf = [0; MAX_PACKET + 1];
     loop {
         let now = start.elapsed().as_millis() as u64;
+        if let Some(broker) = broker.as_mut() {
+            broker.poll(now, &mut region, bind);
+        }
         if let Some(reg) = registration.as_mut() {
             if let Some(packet) = reg.tick(now, || random().ok()) {
                 let _ = socket.send_to(packet.as_bytes(), reg.endpoint());
@@ -196,7 +207,7 @@ fn list(remote: SocketAddr) -> io::Result<()> {
 fn main() -> io::Result<()> {
     let args: Vec<_> = std::env::args().collect();
     match args.get(1).map(String::as_str) {
-        Some("region") if args.len() == 4 => region(addr(&args[2])?, &args[3], None),
+        Some("region") if args.len() == 4 => region(addr(&args[2])?, &args[3], None, None),
         Some("region") if args.len() == 7 => region(
             addr(&args[2])?,
             &args[3],
@@ -205,6 +216,30 @@ fn main() -> io::Result<()> {
                 &args[5],
                 &args[6],
             )?),
+            None,
+        ),
+        Some("region-local") if args.len() == 5 => {
+            region(addr(&args[2])?, &args[3], None, Some(Path::new(&args[4])))
+        }
+        Some("region-local") if args.len() == 8 => region(
+            addr(&args[2])?,
+            &args[3],
+            Some(configured_registration(
+                addr(&args[5])?,
+                &args[6],
+                &args[7],
+            )?),
+            Some(Path::new(&args[4])),
+        ),
+        Some("create-room") if args.len() == 5 => local_ipc::create(
+            Path::new(&args[2]),
+            Path::new(&args[3]),
+            Path::new(&args[4]),
+        ),
+        Some("join-room") if args.len() == 5 => local_ipc::join(
+            Path::new(&args[2]),
+            Path::new(&args[3]),
+            Path::new(&args[4]),
         ),
         Some("catalog") if args.len() == 4 => catalog(addr(&args[2])?, &args[3]),
         Some("select") if args.len() == 3 => select(addr(&args[2])?),
@@ -215,7 +250,7 @@ fn main() -> io::Result<()> {
         }
         Some("list") if args.len() == 3 => list(addr(&args[2])?),
         _ => {
-            eprintln!("usage: summerlink-directory catalog LOOPBACK:PORT PRIVATE_CONFIG | region LOOPBACK:PORT PRIVATE_ROOMS [CATALOG:PORT ID PRIVATE_KEY] | list LOOPBACK:PORT | select LOOPBACK:PORT | probe LOOPBACK:PORT");
+            eprintln!("usage: summerlink-directory catalog LOOPBACK:PORT PRIVATE_CONFIG | region LOOPBACK:PORT PRIVATE_ROOMS [CATALOG:PORT ID PRIVATE_KEY] | region-local LOOPBACK:PORT PRIVATE_ROOMS BROKER_DIRECTORY [CATALOG:PORT ID PRIVATE_KEY] | create-room BROKER_DIRECTORY ROLE_FILE INVITE_FILE | join-room BROKER_DIRECTORY INVITE_FILE ROLE_FILE | list LOOPBACK:PORT | select LOOPBACK:PORT | probe LOOPBACK:PORT");
             Err(invalid())
         }
     }

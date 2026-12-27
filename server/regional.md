@@ -29,7 +29,7 @@ The role keys authenticate requests and responses at the regional hop. The separ
 | Destination | Other authenticated role in this same room, never caller-supplied |
 | Network | IPv4 loopback only; no forwarding to arbitrary destinations, no public listener |
 
-There are no dynamically allocated rooms, no room search and no unauthenticated participant listing. No data is queued or retransmitted by the service. Lost datagrams are the responsibility of the endpoint protocols. An expired room stays unavailable until the process is explicitly restarted with fresh configuration. A restart loses all bindings and uses new random admission challenges; stale signed requests cannot match the new challenges. Reuse neither room credentials nor a game session for new matches.
+Static rooms are supported; [local dynamic room provisioning](rooms.md) is available through a separate owner-private mailbox. There is no public room search or unauthenticated participant listing. No data is queued or retransmitted by the service. Lost datagrams are the responsibility of the endpoint protocols. An expired room stays unavailable; dynamic provisioning can reclaim its bounded slot with fresh room credentials. A restart loses all bindings and uses new random admission challenges; stale signed requests cannot match the new challenges. Reuse neither room credentials nor a game session for new matches.
 
 ## Run locally
 

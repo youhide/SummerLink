@@ -137,7 +137,11 @@ fn inner_valid(s: &str, session: u64, role: usize) -> bool {
     }
 }
 impl Region {
+    pub fn prune(&mut self, now: u64) {
+        self.rooms.retain(|_, room| now < room.expires);
+    }
     pub fn provision(&mut self, now: u64, id: &str, session: u64, keys: [Key; 2]) -> bool {
+        self.prune(now);
         if self.rooms.len() >= MAX_ROOMS
             || !token(id, 16)
             || session == 0

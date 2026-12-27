@@ -5,7 +5,7 @@ The open/community hosting architecture separates **discovery**, **regional rend
 | Plane | Responsibility | Availability |
 |---|---|---|
 | Directory | Optional catalog of enrolled regional nodes and recently observed reachability | Local prototype implemented |
-| Regional node | Explicit room admission and authenticated peer rendezvous | Local prototype implemented |
+| Regional node | Local ephemeral room creation/join, explicit admission and authenticated peer rendezvous | Local prototype implemented |
 | Direct peers | Input-only synchronized game execution | Authenticated LAN path implemented |
 | Relay | Forward authorized session datagrams between two fixed endpoints | Local prototype implemented; encrypted Internet transport and fallback selection planned |
 
@@ -66,6 +66,10 @@ The list command shows unexpired node leases, configured regions, observed servi
 ## Regional rooms and relay
 
 The same executable now provides a separate `region` mode with pre-enrolled two-player rooms, authenticated peer endpoint discovery, and bounded forwarding of the existing SLN3 game datagrams. See [protocol, operator setup and local tests](regional.md). The firmware does not yet use this mode; games retain their own authentication keys and LAN play is unaffected.
+
+## Local room creation and join
+
+The optional `region-local` mode provisions ephemeral rooms through an owner-private local mailbox. `create-room` generates independent host and guest credentials and a one-time invitation; `join-room` consumes that invitation. Neither the catalog nor UDP exposes credentials. See [local room workflow and limits](rooms.md). This is a Linux provisioning workflow only, not consumer Internet matchmaking.
 
 ## Boundaries before external hosting
 
