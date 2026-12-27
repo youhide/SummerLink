@@ -14,6 +14,22 @@ make check
 if [ -n "${MBEDTLS_INCLUDE:-}" ] || [ -n "${MBEDTLS_LIB:-}" ]; then
     make test-crypto MBEDTLS_INCLUDE="$MBEDTLS_INCLUDE" MBEDTLS_LIB="$MBEDTLS_LIB"
 fi
+case "${PREFLIGHT_N64:-0}" in
+    0) ;;
+    1)
+        mkdir -p "$root/build"
+        pair=$(mktemp -d "$root/build/preflight-n64.XXXXXX")
+        # A fixed public test identifier is intentional; never use it for a real session.
+        sh scripts/build-homebrew-pair.sh 1a2b3c4d5e6f7890 "$pair/roles"
+        test "$(cat "$pair/roles/session-id.local")" = 1a2b3c4d5e6f7890
+        # Invalid session and overwrite attempts must not change the first pair.
+        if sh scripts/build-homebrew-pair.sh 0000000000000000 "$pair/invalid"; then exit 1; fi
+        if sh scripts/build-homebrew-pair.sh 1a2b3c4d5e6f7890 "$pair/roles"; then exit 1; fi
+        test ! -e "$pair/invalid"
+        printf '%s\n' "Both original N64 roles cross-built and invalid/overwrite guards passed."
+        ;;
+    *) printf '%s\n' 'PREFLIGHT_N64 must be 0 or 1' >&2; exit 1;;
+esac
 case "${PREFLIGHT_IDF:-0}" in
     0) printf '%s\n' "Portable preflight passed. Set PREFLIGHT_IDF=1 for the four official firmware builds."; exit 0;;
     1) ;;

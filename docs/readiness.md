@@ -18,6 +18,14 @@ PREFLIGHT_IDF=1 sh scripts/preflight.sh
 
 The command builds disabled, probe-only, direct-only and relay-enabled images in a new ignored local build directory and checks generated feature flags, RAM-only Wi-Fi configuration and main-task stack allowance. The final offline pass produced 204,960 / 281,728 / 838,144 / 838,240-byte images respectively with the pinned official toolchain. It never flashes or deploys. For optional native cross-library HMAC verification, provide `MBEDTLS_INCLUDE` and `MBEDTLS_LIB` from the pinned official Mbed TLS source; the preflight runs both game and relay verification with those paths.
 
+To also cross-build both original N64 game roles, activate the official libdragon toolchain described in [cooperative game](cooperative-game.md) and run:
+
+```sh
+PREFLIGHT_N64=1 PREFLIGHT_IDF=1 sh scripts/preflight.sh
+```
+
+The N64 option uses a public offline fixture session, independently checks the ROM headers and that the two roles are distinct, and verifies that invalid session IDs and existing output directories are rejected. It does not upload a ROM or program hardware. Use the [first-run guide](getting-started.md#5-prepare-the-first-original-homebrew-game) to build a fresh pair for an actual reviewed session.
+
 ## Offline evidence
 
 The portable command performs eleven C suites in both normal and ASan/UBSan configurations. In a traced sandbox that cannot run LeakSanitizer, use `ASAN_OPTIONS=detect_leaks=0 sh scripts/preflight.sh`; ordinary Linux runs should leave leak detection enabled. Build firmware from the same revision as the [original cooperative game](cooperative-game.md): SL02/SLN3 is the current pair, without legacy fallback.

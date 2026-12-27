@@ -190,15 +190,11 @@ With the official libdragon toolchain activated (`N64_INST` must point to its in
     session="$(cat "$direct_dir/session-id.local")"
     test "$session" != 0000000000000000
     mkdir -p build
-    mkdir build/install-homebrew
-    make -C examples/n64-input-demo PLAYER=0 SESSION="0x${session}ULL" LOOKAHEAD=2
-    cp examples/n64-input-demo/summerlink_demo.z64 build/install-homebrew/player0.z64
-    make -C examples/n64-input-demo PLAYER=1 SESSION="0x${session}ULL" LOOKAHEAD=2
-    cp examples/n64-input-demo/summerlink_demo.z64 build/install-homebrew/player1.z64
+    sh scripts/build-homebrew-pair.sh "$session" build/install-homebrew
 )
 ```
 
-Use a new output directory each time so neither image is accidentally overwritten. Both builds have been verified offline; no physical ROM execution is claimed.
+The helper builds in a fresh isolated scratch tree, checks both ROM headers and rejects byte-identical roles before copying them to a new output directory. It refuses an existing output path and never reads the game key. Use a new output directory each time, and use the pair only after the command succeeds. Both builds have been verified offline; no physical ROM execution is claimed.
 
 With the console off and its existing SD card/menu working, use the normal SummerCart64 standalone SD/menu procedure to load only the generated, original homebrew image for that role. Back up the existing SD contents first; do not format the card, replace its menu, or update cartridge firmware solely for this guide. See the upstream [SummerCart64 startup guide](https://github.com/Polprzewodnikowy/SummerCart64/blob/main/docs/00_quick_startup_guide.md). When the bridge owns the USB link, do not run a separate SC64 deployer/debug session at the same time.
 
