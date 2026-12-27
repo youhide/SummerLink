@@ -77,6 +77,28 @@ static bool parse_session(const uint8_t *p,size_t n,uint64_t *out) {
     if(!v)return false;
     *out=v;return true;
 }
+static int hex_digit(uint8_t c) {
+    if(c>='0'&&c<='9')return c-'0';
+    if(c>='a'&&c<='f')return c-'a'+10;
+    if(c>='A'&&c<='F')return c-'A'+10;
+    return -1;
+}
+static bool parse_secret(const uint8_t *p,size_t n,uint8_t out[32]) {
+    if(n!=64)return false;
+    uint8_t key[32];bool valid=true;
+    for(unsigned i=0;i<32;i++) {
+        int hi=hex_digit(p[2*i]),lo=hex_digit(p[2*i+1]);
+        if(hi<0||lo<0){valid=false;break;}
+        key[i]=(uint8_t)((hi<<4)|lo);
+    }
+    if(valid) {
+        uint8_t variation=0;
+        for(unsigned i=1;i<32;i++)variation|=key[i]^key[0];
+        valid=variation!=0;
+    }
+    if(valid)memcpy(out,key,sizeof key);
+    sl_secure_clear(key,sizeof key);return valid;
+}
 static sl_setup_event finish(sl_setup *s,uint64_t now) {
     if(s->invalid){clear_line(s);return SL_SETUP_INVALID;}
     bool ok=false;sl_setup_field next=s->field;
@@ -102,7 +124,9 @@ static sl_setup_event finish(sl_setup *s,uint64_t now) {
         if(ok)s->config.player=(uint8_t)(s->line[0]-'0');
         next=SL_SETUP_SESSION;break;
     case SL_SETUP_SESSION:
-        ok=parse_session(s->line,s->used,&s->config.session);next=SL_SETUP_CONFIRM;break;
+        ok=parse_session(s->line,s->used,&s->config.session);next=SL_SETUP_SECRET;break;
+    case SL_SETUP_SECRET:
+        ok=parse_secret(s->line,s->used,s->config.secret);next=SL_SETUP_CONFIRM;break;
     case SL_SETUP_CONFIRM:
         if(s->used==5&&!memcmp(s->line,"START",5)) {
             clear_line(s);s->field=SL_SETUP_READY;return SL_SETUP_AUTHORIZED;

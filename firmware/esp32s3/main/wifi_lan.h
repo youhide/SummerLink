@@ -10,6 +10,7 @@ bool sl_wifi_init(const sl_runtime_config *);
 sl_wifi_status sl_wifi_status_at(uint64_t now);
 bool sl_wifi_prepare(sl_host *);
 bool sl_wifi_arm(sl_host *,uint64_t now);
+bool sl_wifi_session_started(void);
 bool sl_wifi_pump(sl_host *,uint64_t now);
 void sl_wifi_end(void);
 void sl_wifi_quiesce(void);

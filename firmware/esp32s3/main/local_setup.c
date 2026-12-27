@@ -32,6 +32,7 @@ static void prompt(sl_setup_field field,bool lan) {
     case SL_SETUP_PEER_PORT:printf("Peer UDP port [42464]: ");break;
     case SL_SETUP_PLAYER:printf("Local player 0 or 1: ");break;
     case SL_SETUP_SESSION:printf("Fresh nonzero game session (hex): ");break;
+    case SL_SETUP_SECRET:printf("Fresh shared session key (64 hex digits; not echoed): ");break;
     case SL_SETUP_CONFIRM:
         printf(lan?"Authorize local Wi-Fi and cartridge host session? ":"Authorize read-only cartridge host probe? ");
         printf("Type START, RESTART or ABORT: ");break;

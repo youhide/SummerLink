@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="310" viewBox="0 0 960 310" role="img" aria-label="SummerLink authenticated challenge handshake and replay gate">
+<rect width="960" height="310" rx="22" fill="#111b2c"/>
+<g font-family="system-ui,sans-serif" fill="#e9efff">
+<text x="32" y="43" font-size="26" font-weight="bold">Authenticate before game input</text>
+<text x="32" y="72" font-size="14" fill="#a7bad5">Fresh secret + independent challenges · HMAC-SHA256 · no encryption</text>
+<rect x="32" y="96" width="245" height="138" rx="12" fill="#20364a" stroke="#64e1bd" stroke-width="2"/>
+<rect x="683" y="96" width="245" height="138" rx="12" fill="#20364a" stroke="#64e1bd" stroke-width="2"/>
+<g font-size="16" font-weight="bold" text-anchor="middle">
+<text x="154" y="123">Bridge P0</text><text x="805" y="123">Bridge P1</text>
+<text x="154" y="150" font-size="13" fill="#a7bad5">Local game + SCv2 gate</text><text x="805" y="150" font-size="13" fill="#a7bad5">Local game + SCv2 gate</text>
+<text x="154" y="179" font-size="13">Fresh challenge A</text><text x="805" y="179" font-size="13">Fresh challenge B</text>
+<text x="154" y="209" font-size="13" fill="#64e1bd">64-packet replay window</text><text x="805" y="209" font-size="13" fill="#64e1bd">64-packet replay window</text>
+</g>
+<g stroke="#64e1bd" stroke-width="2" fill="none">
+<path d="M277 121H683l-9 -5m9 5-9 5"/>
+<path d="M683 160H277l9 -5m-9 5 9 5"/>
+<path d="M277 198H683l-9 -5m9 5-9 5"/>
+</g>
+<g font-size="13" text-anchor="middle"><text x="480" y="115">HELLO · challenge A</text><text x="480" y="154">PROOF · A + B + HMAC</text><text x="480" y="192">Authenticated SL01 input + sequence</text></g>
+<rect x="32" y="253" width="896" height="34" rx="8" fill="#263c50"/>
+<text x="50" y="275" font-size="13" fill="#eebd8a">Reject forged, stale, reflected and replayed packets before cartridge writes. Trusted local subnet only.</text>
+</g>
+</svg>

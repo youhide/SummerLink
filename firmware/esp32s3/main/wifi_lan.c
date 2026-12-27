@@ -1,5 +1,7 @@
 #include "wifi_lan.h"
 #include "lan.h"
+#include "auth.h"
+#include "crypto_mbedtls.h"
 #include "sdkconfig.h"
 
 #if CONFIG_SUMMERLINK_ENABLE_LAN
@@ -10,6 +12,7 @@
 #include "esp_event.h"
 #include "esp_log.h"
 #include "esp_netif.h"
+#include "esp_random.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
 #include "nvs_flash.h"
@@ -23,6 +26,8 @@ static const char *TAG="summerlink_lan";
 static struct {
     EventGroupHandle_t events;
     sl_lan router;
+    sl_auth auth;
+    uint8_t secret[SL_AUTH_KEY];
     struct in_addr peer;
     esp_netif_t *netif;
     uint16_t local_port,peer_port;
@@ -30,7 +35,7 @@ static struct {
     uint64_t session;
     uint64_t started;
     int fd;
-    bool armed,terminated,wifi_initialized,started_wifi,quiesced;
+    bool armed,game_started,terminated,wifi_initialized,started_wifi,quiesced;
 } lan={.fd=-1};
 
 static void failed(void) {
@@ -58,6 +63,7 @@ bool sl_wifi_init(const sl_runtime_config *cfg) {
     if(!ssid_len || ssid_len>32 || pass_len<8 || pass_len>63)return false;
     lan.peer.s_addr=htonl(cfg->peer_ipv4);
     lan.local_port=cfg->local_port;lan.peer_port=cfg->peer_port;lan.player=cfg->player;lan.session=cfg->session;
+    memcpy(lan.secret,cfg->secret,sizeof lan.secret);
     /* Do not print user fields; disable verbose Wi-Fi/network diagnostics. */
     esp_log_level_set("wifi",ESP_LOG_NONE);
     esp_log_level_set("wifi_init",ESP_LOG_NONE);
@@ -101,7 +107,7 @@ bool sl_wifi_prepare(sl_host *h) {
     return sl_host_prepare_game(h,lan.session,2,lan.player)==SL_OK;
 }
 bool sl_wifi_arm(sl_host *h,uint64_t now) {
-    if(lan.armed || sl_wifi_status_at(now)!=SL_WIFI_READY) return false;
+    if(lan.armed || !sl_host_game_ready(h) || sl_wifi_status_at(now)!=SL_WIFI_READY) return false;
     /* Only a directly connected private subnet peer is permitted. */
     esp_netif_ip_info_t info;
     if(esp_netif_get_ip_info(lan.netif,&info)!=ESP_OK)return false;
@@ -117,55 +123,82 @@ bool sl_wifi_arm(sl_host *h,uint64_t now) {
                                .sin_addr=lan.peer};
     if(fcntl(lan.fd,F_SETFL,O_NONBLOCK)<0 ||
        bind(lan.fd,(struct sockaddr *)&local,sizeof local)!=0 ||
-       connect(lan.fd,(struct sockaddr *)&remote,sizeof remote)!=0 ||
-       sl_lan_init(&lan.router,lan.session,lan.player,now)!=SL_OK ||
-       sl_host_arm_game(h,lan.session,2,lan.player)!=SL_OK) {
+       connect(lan.fd,(struct sockaddr *)&remote,sizeof remote)!=0) {
         sl_wifi_end();return false;
     }
+    /* Wi-Fi is already active, providing the documented ESP32-S3 RNG entropy
+       source. Fresh challenges bind the HMAC handshake to this runtime. */
+    uint8_t challenge[SL_AUTH_NONCE];esp_fill_random(challenge,sizeof challenge);
+    sl_result result=sl_auth_init(&lan.auth,&sl_mbedtls_crypto,lan.session,lan.player,lan.secret,challenge,now);
+    sl_secure_clear(challenge,sizeof challenge);sl_secure_clear(lan.secret,sizeof lan.secret);
+    if(result!=SL_OK){sl_wifi_end();return false;}
     lan.armed=true;
-    ESP_LOGI(TAG,"Trusted-LAN session armed for player %u",lan.player);
+    ESP_LOGI(TAG,"Waiting for authenticated LAN peer");
     return true;
 }
 static bool transient_datagram_error(int e) {
     return e==EAGAIN || e==EWOULDBLOCK || e==ENOBUFS || e==ECONNREFUSED ||
            e==EHOSTUNREACH || e==ENETUNREACH;
 }
+bool sl_wifi_session_started(void) {return lan.armed;}
+static bool send_packet(const uint8_t *p,size_t n) {
+    ssize_t sent=send(lan.fd,p,n,0);
+    return sent==(ssize_t)n || (sent<0 && transient_datagram_error(errno));
+}
+static bool start_game(sl_host *h,uint64_t now) {
+    if(!lan.auth.established || lan.game_started)return true;
+    if(sl_lan_init(&lan.router,lan.session,lan.player,now)!=SL_OK ||
+       sl_host_arm_game(h,lan.session,2,lan.player)!=SL_OK)return false;
+    lan.game_started=true;
+    ESP_LOGI(TAG,"Authenticated LAN peer confirmed; cooperative input armed");
+    return true;
+}
 bool sl_wifi_pump(sl_host *h,uint64_t now) {
     if(!lan.armed || sl_wifi_status_at(now)!=SL_WIFI_READY ||
-       sl_lan_expired(&lan.router,now,15000)) return false;
-    /* Controller datagrams are redundant. Nonblocking transmit backpressure
-       can drop a packet, but never turns it into a raw cartridge command. */
-    uint8_t packet[SL_UDP_MAX+1];size_t n;
-    sl_result r=sl_host_take_input(h,packet,&n);
-    if(r==SL_OK) {
-        ssize_t sent=send(lan.fd,packet,n,0);
-        if(sent!=(ssize_t)n && !(sent<0 && transient_datagram_error(errno)))
-            return false;
-    } else if(r!=SL_WAIT) return false;
+       sl_auth_expired(&lan.auth,now,60000,5000))return false;
+    if(lan.game_started && sl_lan_expired(&lan.router,now,15000))return false;
+    uint8_t wire[SL_AUTH_MAX+1],input[SL_UDP_MAX];size_t n;
+    /* Every inbound game window is authenticated and replay-checked before
+       its contents can enter the bounded SC64 application relay. */
     for(unsigned i=0;i<MAX_RX_PER_PUMP;i++) {
-        ssize_t got=recv(lan.fd,packet,sizeof packet,0);
+        ssize_t got=recv(lan.fd,wire,sizeof wire,0);
         if(got<0) {
-            if(transient_datagram_error(errno)) break;
+            if(transient_datagram_error(errno))break;
             return false;
         }
-        if(got==0 || got>SL_UDP_MAX) continue;
-        r=sl_lan_receive(&lan.router,packet,(size_t)got,now);
-        if(r==SL_CONFLICT || lan.router.failed) return false;
-        /* Malformed, stale-session, stale-frame and implausible-future
-           traffic from the configured peer is ignored. */
+        if(got==0 || got>SL_AUTH_MAX)continue;
+        sl_result r=sl_auth_receive(&lan.auth,now,wire,(size_t)got,input,&n);
+        if(lan.auth.failed)return false;
+        if(!start_game(h,now))return false;
+        if(r==SL_OK) {
+            if(!lan.game_started)return false;
+            r=sl_lan_receive(&lan.router,input,n,now);
+            if(r==SL_CONFLICT || lan.router.failed)return false;
+        }
     }
-    r=sl_lan_next(&lan.router,now,100,packet,&n);
+    /* Proof/hello responses take precedence over data. Lost control packets
+       are retried through fresh periodic HELLOs, not by accepting old data. */
+    sl_result r=sl_auth_control(&lan.auth,now,wire,&n);
+    if(r==SL_OK) {if(!send_packet(wire,n))return false;}
+    else if(r!=SL_WAIT)return false;
+    if(!lan.game_started)return true;
+    r=sl_host_take_input(h,input,&n);
     if(r==SL_OK) {
-        r=sl_host_queue_app(h,packet,n);
-        if(r==SL_OK) sl_lan_sent(&lan.router,now);
-        else if(r!=SL_WAIT) return false;
-    } else if(r!=SL_WAIT) return false;
+        size_t sealed;
+        if(sl_auth_input(&lan.auth,now,input,n,wire,&sealed)!=SL_OK || !send_packet(wire,sealed))return false;
+    } else if(r!=SL_WAIT)return false;
+    r=sl_lan_next(&lan.router,now,100,input,&n);
+    if(r==SL_OK) {
+        r=sl_host_queue_app(h,input,n);
+        if(r==SL_OK)sl_lan_sent(&lan.router,now);
+        else if(r!=SL_WAIT)return false;
+    } else if(r!=SL_WAIT)return false;
     return true;
 }
 void sl_wifi_end(void) {
     /* Callback-safe state change; socket/driver shutdown happens in the owner task. */
-    if(lan.events)lan.terminated=true;
-    lan.armed=false;
+    lan.terminated=true;
+    lan.armed=false;lan.game_started=false;
 }
 void sl_wifi_quiesce(void) {
     if(!lan.terminated || lan.quiesced)return;
@@ -174,6 +207,7 @@ void sl_wifi_quiesce(void) {
     if(lan.started_wifi){(void)esp_wifi_disconnect();(void)esp_wifi_stop();lan.started_wifi=false;}
     if(lan.wifi_initialized){(void)esp_wifi_deinit();lan.wifi_initialized=false;}
     sl_secure_clear(&lan.router,sizeof lan.router);
+    sl_auth_clear(&lan.auth);sl_secure_clear(lan.secret,sizeof lan.secret);
     lan.session=0;lan.peer.s_addr=0;lan.local_port=lan.peer_port=0;
 }
 #else
@@ -181,6 +215,7 @@ bool sl_wifi_init(const sl_runtime_config *cfg) {(void)cfg;return false;}
 bool sl_wifi_prepare(sl_host *h) {(void)h;return false;}
 sl_wifi_status sl_wifi_status_at(uint64_t now) {(void)now;return SL_WIFI_FAILED;}
 bool sl_wifi_arm(sl_host *h,uint64_t now) {(void)h;(void)now;return false;}
+bool sl_wifi_session_started(void) {return false;}
 bool sl_wifi_pump(sl_host *h,uint64_t now) {(void)h;(void)now;return false;}
 void sl_wifi_end(void) {}
 void sl_wifi_quiesce(void) {}

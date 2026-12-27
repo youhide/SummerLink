@@ -172,10 +172,11 @@ static void process(bridge *s) {
         else if(!s->host.game_prepared &&
             !sl_wifi_prepare(&s->host))
             close_path(s);
-        else if(status==SL_WIFI_READY && sl_host_game_ready(&s->host) && !sl_wifi_arm(&s->host,now))
+        else if(status==SL_WIFI_READY && sl_host_game_ready(&s->host) &&
+                !sl_wifi_session_started() && !sl_wifi_arm(&s->host,now))
             close_path(s);
     }
-    if(s->host.state==SL_HOST_APP && !sl_wifi_pump(&s->host,now)) close_path(s);
+    if(sl_wifi_session_started() && !sl_wifi_pump(&s->host,now)) close_path(s);
 #endif
 }
 static void host_library_task(void *arg) {

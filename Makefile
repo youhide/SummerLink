@@ -2,7 +2,8 @@ CC ?= cc
 CFLAGS ?= -std=c11 -Wall -Wextra -Werror -pedantic -O2
 SANITIZE := -g -fsanitize=address,undefined -fno-omit-frame-pointer
 BUILD := build
-.PHONY: test sanitize clean
+CRYPTO_LIBS ?= -lcrypto
+.PHONY: test sanitize test-crypto clean
 test:
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -Isrc src/summerlink.c tests/test.c -o $(BUILD)/test
@@ -11,7 +12,7 @@ test:
 	$(BUILD)/session-test
 	$(CC) $(CFLAGS) -Isrc src/summerlink.c src/session.c src/host.c tests/host_test.c -o $(BUILD)/host-test
 	$(BUILD)/host-test
-	$(CC) $(CFLAGS) -Isrc src/summerlink.c src/session.c src/host.c src/game.c src/lan.c tests/game_test.c -o $(BUILD)/game-test
+	$(CC) $(CFLAGS) -Isrc src/summerlink.c src/session.c src/host.c src/game.c src/lan.c src/provision.c src/auth.c tests/crypto_openssl.c tests/game_test.c $(CRYPTO_LIBS) -o $(BUILD)/game-test
 	$(BUILD)/game-test
 	$(CC) $(CFLAGS) -Isrc src/summerlink.c src/lan.c tests/lan_test.c -o $(BUILD)/lan-test
 	$(BUILD)/lan-test
@@ -21,6 +22,8 @@ test:
 	$(BUILD)/pacing-test
 	$(CC) $(CFLAGS) -Isrc src/provision.c tests/provision_test.c -o $(BUILD)/provision-test
 	$(BUILD)/provision-test
+	$(CC) $(CFLAGS) -Isrc src/summerlink.c src/provision.c src/lan.c src/auth.c tests/crypto_openssl.c tests/auth_test.c $(CRYPTO_LIBS) -o $(BUILD)/auth-test
+	$(BUILD)/auth-test
 sanitize:
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(SANITIZE) -Isrc src/summerlink.c tests/test.c -o $(BUILD)/sanitize
@@ -29,7 +32,7 @@ sanitize:
 	$(BUILD)/session-sanitize
 	$(CC) $(CFLAGS) $(SANITIZE) -Isrc src/summerlink.c src/session.c src/host.c tests/host_test.c -o $(BUILD)/host-sanitize
 	$(BUILD)/host-sanitize
-	$(CC) $(CFLAGS) $(SANITIZE) -Isrc src/summerlink.c src/session.c src/host.c src/game.c src/lan.c tests/game_test.c -o $(BUILD)/game-sanitize
+	$(CC) $(CFLAGS) $(SANITIZE) -Isrc src/summerlink.c src/session.c src/host.c src/game.c src/lan.c src/provision.c src/auth.c tests/crypto_openssl.c tests/game_test.c $(CRYPTO_LIBS) -o $(BUILD)/game-sanitize
 	$(BUILD)/game-sanitize
 	$(CC) $(CFLAGS) $(SANITIZE) -Isrc src/summerlink.c src/lan.c tests/lan_test.c -o $(BUILD)/lan-sanitize
 	$(BUILD)/lan-sanitize
@@ -39,5 +42,12 @@ sanitize:
 	$(BUILD)/pacing-sanitize
 	$(CC) $(CFLAGS) $(SANITIZE) -Isrc src/provision.c tests/provision_test.c -o $(BUILD)/provision-sanitize
 	$(BUILD)/provision-sanitize
+	$(CC) $(CFLAGS) $(SANITIZE) -Isrc src/summerlink.c src/provision.c src/lan.c src/auth.c tests/crypto_openssl.c tests/auth_test.c $(CRYPTO_LIBS) -o $(BUILD)/auth-sanitize
+	$(BUILD)/auth-sanitize
+test-crypto:
+	@test -n "$(MBEDTLS_INCLUDE)" && test -n "$(MBEDTLS_LIB)" || { echo "Set MBEDTLS_INCLUDE and MBEDTLS_LIB to official Mbed TLS headers and libmbedcrypto"; exit 1; }
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -DSL_TEST_MBEDTLS -Isrc -I$(MBEDTLS_INCLUDE) src/summerlink.c src/provision.c src/lan.c src/auth.c src/crypto_mbedtls.c tests/crypto_openssl.c tests/auth_test.c $(MBEDTLS_LIB) $(CRYPTO_LIBS) -o $(BUILD)/auth-interop
+	$(BUILD)/auth-interop
 clean:
-	rm -f $(BUILD)/test $(BUILD)/sanitize $(BUILD)/session-test $(BUILD)/session-sanitize $(BUILD)/host-test $(BUILD)/host-sanitize $(BUILD)/game-test $(BUILD)/game-sanitize $(BUILD)/lan-test $(BUILD)/lan-sanitize $(BUILD)/cart-test $(BUILD)/cart-sanitize $(BUILD)/pacing-test $(BUILD)/pacing-sanitize $(BUILD)/provision-test $(BUILD)/provision-sanitize
+	rm -f $(BUILD)/test $(BUILD)/sanitize $(BUILD)/session-test $(BUILD)/session-sanitize $(BUILD)/host-test $(BUILD)/host-sanitize $(BUILD)/game-test $(BUILD)/game-sanitize $(BUILD)/lan-test $(BUILD)/lan-sanitize $(BUILD)/cart-test $(BUILD)/cart-sanitize $(BUILD)/pacing-test $(BUILD)/pacing-sanitize $(BUILD)/provision-test $(BUILD)/provision-sanitize $(BUILD)/auth-test $(BUILD)/auth-sanitize $(BUILD)/auth-interop

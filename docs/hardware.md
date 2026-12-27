@@ -1,6 +1,6 @@
 # ESP32-S3 board and USB host review
 
-The ESP32-S3 is the intended bridge family because it has Wi-Fi and a native Full Speed USB OTG controller. The label **ESP32-S3-N16R8** describes a chip/module memory configuration; it does not establish the functionality, power routing or USB-C role of a particular development board. Two USB-C connectors and no soldered headers can be convenient, but they are not evidence of safe host support. A solder-free setup is plausible only when the board already exposes both required data paths and a reviewed host-power path; otherwise a host-capable board or proper external host-power interface is required.
+The ESP32-S3 is the intended bridge family because it has Wi-Fi and a native Full Speed USB OTG controller. A module memory-capacity label does not establish the functionality, power routing or USB-C role of a particular development board. Two USB-C connectors and no soldered headers can be convenient, but they are not evidence of safe host support. A solder-free setup is plausible only when the board already exposes both required data paths and a reviewed host-power path; otherwise a host-capable board or proper external host-power interface is required.
 
 ![Board-agnostic data paths and power gate](../assets/board.svg)
 
@@ -16,7 +16,7 @@ Before plugging an ESP32-S3 development board into SummerCart64, obtain its exac
 
 The upstream SC64 FT232H EEPROM advertises a bus-powered device with 500 mA maximum configuration power. That is not a measurement of the assembled cartridge's consumption. Do not assume the second connector supplies a safe host VBUS or combine power sources through unreviewed adapters. The firmware's logical root-port disable is also not proof that external VBUS is switched off.
 
-A useful reference is Espressif's own ESP32-S3-USB-OTG development board, which explicitly includes host/device data routing and a current-limited host-power path. Generic dual-USB-C dev boards may differ. No board-specific pinout, soldering, cable purchase or physical power connection is approved by this document. Review the actual board first.
+A useful reference is Espressif's own ESP32-S3-USB-OTG development board, which explicitly includes host/device data routing and a current-limited host-power path. Generic dual-USB-C dev boards may differ. No board-specific pinout, soldering plan or physical power connection is approved by this document. Review the actual board first.
 
 ## Primary references
 

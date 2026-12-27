@@ -7,10 +7,10 @@ SummerLink keeps the game simulation local. Both cooperating games have a shared
 1. The game captures sequential local samples on a separate clock, with two-frame local lookahead and a fixed eight-frame bound. A second sample cannot replace captured input.
 2. The game emits a bounded SL01 window with up to eight recent samples. The game can resend the same window while waiting.
 3. The SC64 bridge receives PKT U with the configured application datatype and validates player, session, counter, length and message format. A one-packet mailbox bounds memory; if occupied, further game input is dropped and the redundant window may be sent again.
-4. The LAN transport forwards SL01 to the remote bridge. The portable end-to-end harness uses real UDP sockets, and the official ESP-IDF firmware now wires the same bounded routing logic into a trusted-LAN UDP socket.
+4. The LAN transport authenticates the SL01 envelope via HMAC-SHA256 and forwards it to the authenticated remote bridge. The portable end-to-end harness uses real UDP sockets, and the official ESP-IDF firmware now wires the same bounded routing logic into a trusted-LAN UDP socket.
 5. The remote bridge wraps SL01 in the acknowledged control envelope and SC64 CMD U. The cooperating game passes it to `sl_game_remote`, which accepts only peer input for that session and acknowledges accepted control messages. The game advances via `sl_game_tick` only after both inputs exist.
 
-This initial control-envelope integration is correctness-oriented. A separate low-latency USB frame channel, adaptive input delay, real-hardware timing, acknowledgments/retransmission policy for tick input, and authenticated session setup are needed before claiming real-world multiplayer performance. The fixed window avoids speculative advancement on original N64 hardware.
+This initial control-envelope integration is correctness-oriented. A separate low-latency USB frame channel, adaptive input delay, real-hardware timing, acknowledgments/retransmission policy for tick input, and reviewed game-build identity/Internet session setup are needed before claiming real-world multiplayer performance. The fixed window avoids speculative advancement on original N64 hardware.
 
 ## Original N64 demo source
 
@@ -31,10 +31,11 @@ Build independently with `PLAYER=1` and a matching explicitly agreed session for
 The portable endpoint and bridge code run on Linux with a mock USB cartridge in each direction and real UDP sockets between peers. Neither player advances when the remote sample is withheld; the local game repeats its immutable captured input window, then the proven remote envelope delivers it and produces an application ACK. Every confirmed input is compared to the expected pair on both game instances.
 
 ```
-Cooperative game ticks per peer: 2048; UDP deliveries: 4096; omitted sends / blocked ticks: 1365 / 1365; digest: 8a38a86951035d78
+Cooperative game ticks per peer: 2048; authenticated UDP deliveries: 4096; omitted sends / blocked ticks: 1365 / 1365; digest: 8a38a86951035d78
+Authenticated control packets: 4; forged datagrams rejected: 16; replays rejected: 32
 PASS
 ```
 
-All seven portable transport, session, host, cooperative-game, LAN relay, cartridge-service and pacing test suites pass under GCC 14.2.0 and ASan/UBSan. The deterministic loopback test is not a measurement of Wi-Fi or N64 timing, and the ESP32-S3 LAN-enabled cross-build is not a physical test. The default firmware disables the USB and LAN paths.
+All nine portable transport, session, host, cooperative-game, LAN relay, cartridge-service, pacing, provisioning and authentication test suites pass under GCC 14.2.0 and ASan/UBSan. The deterministic loopback test is not a measurement of Wi-Fi or N64 timing, and the ESP32-S3 LAN-enabled cross-build is not a physical test. The default firmware disables the USB and LAN paths.
 
 The LAN coalescer also verifies 4,096 merged input windows and suppresses 4,096 duplicate windows, with eight fixed cache slots. Reordered data, gap fill, wrong sessions/players, truncation, conflicting inputs and idle expiry are covered.

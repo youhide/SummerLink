@@ -55,7 +55,7 @@ Discard, short OUT, timeout and disconnect blocked without replay
 PASS
 ```
 
-The descriptor mutation tests exercise every truncated prefix, missing or malformed lengths, unsupported interfaces and alternate settings, wrong vendor identity, endpoint duplication/type/direction and invalid packet size. A second valid fixture selects different endpoints and 16/32-byte packet sizes. The adapter test generates the reset requests, probes a mock identity/version, and sends 1,024 maximum-size control envelopes to the actual application receiver logic. ACKs arrive both before and after OUT completion; duplicates and unrelated datatypes are injected. Stale callbacks, wrong identifier, SC64 error response, malformed FTDI status framing, G discard, partial transfer, timeout and detach are independently exercised. The 5,132 packet count reflects synthetic input fragments, not on-wire observed USB traffic.
+The descriptor mutation tests exercise every truncated prefix, missing or malformed lengths, unsupported interfaces and alternate settings, wrong vendor identity, endpoint duplication/type/direction and invalid packet size. A second valid fixture selects different endpoints and 16/32-byte packet sizes. The adapter test generates the reset requests, probes a mock identity/version, and sends 1,024 maximum-size control envelopes to the actual application receiver logic. ACKs arrive both before and after OUT completion; duplicates and unrelated datatypes are injected. Stale callbacks, wrong identifier, SC64 error response, malformed FTDI status framing, G discard, partial transfer, timeout and detach are independently exercised. The 5,136 packet count reflects synthetic input fragments, not on-wire observed USB traffic.
 
 ## References
 

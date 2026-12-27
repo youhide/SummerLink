@@ -10,10 +10,11 @@ typedef struct {
     uint16_t local_port,peer_port;
     uint8_t player;
     uint64_t session;
+    uint8_t secret[32];
 } sl_runtime_config;
 typedef enum {
     SL_SETUP_SSID,SL_SETUP_PASSWORD,SL_SETUP_PEER,SL_SETUP_LOCAL_PORT,
-    SL_SETUP_PEER_PORT,SL_SETUP_PLAYER,SL_SETUP_SESSION,SL_SETUP_CONFIRM,
+    SL_SETUP_PEER_PORT,SL_SETUP_PLAYER,SL_SETUP_SESSION,SL_SETUP_SECRET,SL_SETUP_CONFIRM,
     SL_SETUP_READY,SL_SETUP_ABORTED,SL_SETUP_CONSUMED
 } sl_setup_field;
 typedef enum {
@@ -24,7 +25,7 @@ typedef struct {
     sl_runtime_config config;
     sl_setup_field field;
     uint64_t deadline,last_time;
-    uint8_t line[64];
+    uint8_t line[65];
     size_t used;
     bool invalid,skip_lf,lan;
 } sl_setup;

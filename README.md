@@ -11,8 +11,8 @@
 - **Original hardware:** a removable ESP32-S3 bridge through the existing SummerCart64 USB interface.
 - **Input-only multiplayer:** deterministic local execution with bounded input windows, redundant UDP packets and clear stalls when input is missing.
 - **Safe cartridge access:** explicit identity/version probes, bounded protocol envelopes, reset handling and conservative uncertainty on interrupted transfers.
-- **No mandatory cloud service:** local network play first; authenticated remote connectivity and matchmaking will follow.
-- **Local setup:** Wi-Fi credentials, peer and session are entered over UART at runtime. No credentials are compiled into firmware; explicit local START is required.
+- **No mandatory cloud service:** authenticated local LAN play first; reviewed encrypted remote connectivity and matchmaking will follow.
+- **Local setup:** Wi-Fi credentials, peer, session and shared authentication key are entered over UART at runtime. No credentials are compiled into firmware; explicit local START is required.
 
 ## What's implemented
 
@@ -22,13 +22,13 @@
 | Bounded UDP input-only lockstep | Linux loopback verified |
 | Reliable application control and retry handling | Linux verified |
 | Descriptor-gated USB host adapter | Linux verified |
-| ESP32-S3 USB + trusted-LAN UDP firmware | Runtime UART provisioning + official ESP-IDF cross-build; hardware pending |
+| ESP32-S3 USB + authenticated LAN UDP firmware | Runtime setup, HMAC/replay gate and official ESP-IDF cross-build; hardware pending |
 | Cooperating N64 game integration | Paced sampling, bounded SC64 service and both original demo cross-builds verified offline |
 | Internet matchmaking, RetroAchievements, cloud saves | Planned |
 
 ## Developer setup
 
-Linux, a C11 compiler and Make are sufficient for portable tests:
+Linux, a C11 compiler, Make and OpenSSL development headers/library (libcrypto) are required for portable tests:
 
 ```sh
 make test
@@ -40,11 +40,14 @@ make sanitize
 - [USB host adapter and cartridge envelope](docs/usb-host.md)
 - [ESP32-S3 firmware setup and troubleshooting](docs/firmware.md)
 - [Local runtime Wi-Fi provisioning](docs/local-setup.md)
+- [Authenticated LAN sessions and replay protection](docs/authentication.md)
 - [Board and USB host power review](docs/hardware.md)
 - [Cooperative game integration and original N64 demo](docs/cooperative-game.md)
 - [Delayed input pacing and cartridge I/O](docs/game-pacing.md)
 
 ![Trusted-LAN multiplayer path](assets/lan.svg)
+
+![Authenticated session and replay gate](assets/auth.svg)
 
 ![Board data paths and power gate](assets/board.svg)
 

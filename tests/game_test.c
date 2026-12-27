@@ -1,6 +1,8 @@
 #include "game.h"
 #include "host.h"
 #include "lan.h"
+#include "auth.h"
+#include "crypto_openssl.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -12,7 +14,7 @@ static const uint8_t dev[]={18,1,0,2,0,0,0,64,3,4,0x14,0x60,0,9,1,2,3,1};
 static const uint8_t cfg[]={9,2,32,0,1,1,0,0x80,250,9,4,0,0,2,0xff,0xff,0xff,0,
     7,5,0x81,2,64,0,0,7,5,0x02,2,64,0,0};
 static uint64_t now;
-static unsigned udp_delivered, omitted, blocked_ticks;
+static unsigned udp_delivered, omitted, blocked_ticks, control_delivered, forged_dropped, replay_dropped;
 static const uint64_t sid=0xcafe1234ULL;
 static void packet(sl_host *h,const uint8_t *p,size_t n) {
     while(n) {
@@ -54,7 +56,7 @@ static void open_host(sl_host *h,unsigned player) {
     cart(h,initial,len); assert(!sl_host_game_ready(h));
     len=sl_encode(initial,sid,player,0,&in,1);
     cart(h,initial,len); assert(sl_host_game_ready(h));
-    assert(sl_host_arm_game(h,sid,2,player)==SL_OK);
+    assert(h->state==SL_HOST_READ_ONLY);
 }
 static int udp(struct sockaddr_in *addr) {
     int fd=socket(AF_INET,SOCK_DGRAM,0); assert(fd>=0);
@@ -62,6 +64,29 @@ static int udp(struct sockaddr_in *addr) {
     *addr=(struct sockaddr_in){.sin_family=AF_INET,.sin_addr.s_addr=htonl(INADDR_LOOPBACK)};
     assert(bind(fd,(struct sockaddr *)addr,sizeof *addr)==0);
     socklen_t len=sizeof *addr; assert(getsockname(fd,(struct sockaddr *)addr,&len)==0); return fd;
+}
+static size_t udp_exchange(int from,int to,const struct sockaddr_in *dest,const uint8_t *p,size_t n,uint8_t *out,size_t cap) {
+    assert(sendto(from,p,n,0,(const struct sockaddr *)dest,sizeof *dest)==(ssize_t)n);
+    ssize_t got=recv(to,out,cap,0);assert(got==(ssize_t)n);return (size_t)got;
+}
+static void authenticate(sl_auth auth[2],int fd[2],struct sockaddr_in addr[2]) {
+    uint8_t secret[SL_AUTH_KEY],nonce[2][SL_AUTH_NONCE];
+    for(unsigned i=0;i<SL_AUTH_KEY;i++)secret[i]=(uint8_t)(i+1);
+    for(unsigned p=0;p<2;p++)for(unsigned i=0;i<SL_AUTH_NONCE;i++)nonce[p][i]=(uint8_t)(i+1+p*19);
+    for(unsigned p=0;p<2;p++)assert(sl_auth_init(&auth[p],&sl_test_openssl,sid,p,secret,nonce[p],now)==SL_OK);
+    for(unsigned round=0;round<40 && !(auth[0].established&&auth[1].established);round++,now+=50) {
+        for(unsigned p=0;p<2;p++) {
+            uint8_t wire[SL_AUTH_MAX],incoming[SL_AUTH_MAX],out[SL_UDP_MAX];size_t n,len;
+            sl_result r=sl_auth_control(&auth[p],now,wire,&n);
+            if(r==SL_WAIT)continue;
+            assert(r==SL_OK);
+            unsigned peer=1-p;
+            len=udp_exchange(fd[p],fd[peer],&addr[peer],wire,n,incoming,sizeof incoming);
+            r=sl_auth_receive(&auth[peer],now,incoming,len,out,&n);
+            assert((r==SL_WAIT||r==SL_STALE)&&n==0);control_delivered++;
+        }
+    }
+    assert(auth[0].established&&auth[1].established);
 }
 static void remote(sl_host *host,sl_game *game,const uint8_t *p,size_t n) {
     assert(sl_host_queue_app(host,p,n)==SL_OK);
@@ -76,8 +101,11 @@ static sl_input sample(unsigned player,uint32_t frame) {
     return (sl_input){(uint16_t)(frame*17+player*103),(int8_t)(frame%75),(int8_t)(-(int)(frame%85))};
 }
 int main(void) {
-    sl_host host[2]; sl_game game[2]; sl_lan lan[2]; struct sockaddr_in addr[2]; int fd[]={udp(&addr[0]),udp(&addr[1])};
-    for(unsigned p=0;p<2;p++) { open_host(&host[p],p); assert(sl_game_init(&game[p],sid,p)==SL_OK); assert(sl_lan_init(&lan[p],sid,p,now)==SL_OK); }
+    sl_host host[2]; sl_game game[2]; sl_lan lan[2]; sl_auth auth[2]; struct sockaddr_in addr[2]; int fd[]={udp(&addr[0]),udp(&addr[1])};
+    for(unsigned p=0;p<2;p++) { open_host(&host[p],p); assert(sl_game_init(&game[p],sid,p)==SL_OK);
+        assert(sl_host_queue_app(&host[p],(uint8_t[]){1},1)==SL_BAD); }
+    authenticate(auth,fd,addr);
+    for(unsigned p=0;p<2;p++){assert(sl_host_arm_game(&host[p],sid,2,p)==SL_OK);assert(sl_lan_init(&lan[p],sid,p,now)==SL_OK);}
     uint64_t digest[2]={0};
     for(uint32_t tick=0;tick<2048;tick++) {
         uint8_t wire[2][SL_UDP_MAX]; size_t len[2];
@@ -95,9 +123,22 @@ int main(void) {
                 len[p]=sl_game_inputs(&game[p],wire[p]); assert(len[p]); cart(&host[p],wire[p],len[p]);
                 assert(sl_host_take_input(&host[p],wire[p],&len[p])==SL_OK);
             }
-            assert(sendto(fd[p],wire[p],len[p],0,(struct sockaddr *)&addr[peer],sizeof addr[peer])==(ssize_t)len[p]);
-            assert(recv(fd[peer],incoming,sizeof incoming,0)==(ssize_t)len[p]); udp_delivered++;
-            assert(sl_lan_receive(&lan[peer],incoming,len[p],now)==SL_OK);
+            uint8_t sealed[SL_AUTH_MAX],received[SL_AUTH_MAX];size_t sealed_len,verified_len;
+            assert(sl_auth_input(&auth[p],now,wire[p],len[p],sealed,&sealed_len)==SL_OK);
+            if(tick%257==0) {
+                sealed[sealed_len-1]^=1;
+                size_t got=udp_exchange(fd[p],fd[peer],&addr[peer],sealed,sealed_len,received,sizeof received);
+                assert(sl_auth_receive(&auth[peer],now,received,got,incoming,&verified_len)==SL_BAD);
+                assert(!verified_len);forged_dropped++;sealed[sealed_len-1]^=1;
+            }
+            size_t got=udp_exchange(fd[p],fd[peer],&addr[peer],sealed,sealed_len,received,sizeof received);
+            assert(sl_auth_receive(&auth[peer],now,received,got,incoming,&verified_len)==SL_OK);udp_delivered++;
+            assert(sl_lan_receive(&lan[peer],incoming,verified_len,now)==SL_OK);
+            if(tick%129==0) {
+                got=udp_exchange(fd[p],fd[peer],&addr[peer],sealed,sealed_len,received,sizeof received);
+                assert(sl_auth_receive(&auth[peer],now,received,got,incoming,&verified_len)==SL_STALE);
+                replay_dropped++;
+            }
             size_t coalesced; assert(sl_lan_next(&lan[peer],now,100,incoming,&coalesced)==SL_OK);
             remote(&host[peer],&game[peer],incoming,coalesced); sl_lan_sent(&lan[peer],now);
         }
@@ -112,7 +153,8 @@ int main(void) {
         ++now;
     }
     assert(digest[0]==digest[1] && game[0].lockstep.next==2048 && game[1].lockstep.next==2048);
-    printf("Cooperative game ticks per peer: 2048; UDP deliveries: %u; omitted sends / blocked ticks: %u / %u; digest: %016llx\n",
+    printf("Cooperative game ticks per peer: 2048; authenticated UDP deliveries: %u; omitted sends / blocked ticks: %u / %u; digest: %016llx\n",
         udp_delivered,omitted,blocked_ticks,(unsigned long long)digest[0]);
-    close(fd[0]);close(fd[1]);puts("PASS");return 0;
+    printf("Authenticated control packets: %u; forged datagrams rejected: %u; replays rejected: %u\n",control_delivered,forged_dropped,replay_dropped);
+    sl_auth_clear(&auth[0]);sl_auth_clear(&auth[1]);close(fd[0]);close(fd[1]);puts("PASS");return 0;
 }

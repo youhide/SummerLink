@@ -1,6 +1,6 @@
 # Local provisioning
 
-SummerLink firmware has no compiled Wi-Fi credentials, peer address, UDP ports, player index or session ID. The same enabled LAN firmware image can be configured for either player at runtime.
+SummerLink firmware has no compiled Wi-Fi credentials, peer address, UDP ports, player index, session ID or shared authentication key. The same enabled LAN firmware image can be configured for either player at runtime.
 
 The UART setup runs only when USB host support is explicitly enabled in the firmware build. The default build does not start USB host or Wi-Fi. Before any field test, complete the [board and power review](hardware.md).
 
@@ -19,8 +19,9 @@ For a LAN-enabled firmware, enter one field per line:
 | Peer UDP port | 1024–65535, blank uses 42464 |
 | Local player | Exactly 0 or 1 |
 | Fresh game session | Nonzero hexadecimal value, up to 16 digits (optional 0x prefix) |
+| Fresh shared session key | Exactly 64 hexadecimal digits from a cryptographic random generator; not echoed |
 
-The peer must also be a different unicast address on the same directly connected private subnet after DHCP. Network, broadcast, public/routed and self addresses cannot arm the socket. Use complementary player roles and peer/local ports on both bridges, with the same fresh session value configured in both cooperating games. Session IDs are not cryptographic authentication.
+The peer must also be a different unicast address on the same directly connected private subnet after DHCP. Network, broadcast, public/routed and self addresses cannot arm the socket. Use complementary player roles and peer/local ports on both bridges, with the same fresh session value configured in both cooperating games. Generate a fresh key privately (for example, with a local `openssl rand -hex 32` command in a terminal without capture), and share it securely out of band between the two bridges. Do not use an ordinary passphrase, a repeated key or a session ID as a substitute. The key authenticates LAN traffic; the session ID alone does not. See [authenticated LAN sessions](authentication.md).
 
 At the confirmation prompt:
 
@@ -29,14 +30,14 @@ At the confirmation prompt:
 - **ABORT** (or Control-C / Control-D anywhere) clears the setup and leaves Wi-Fi and USB host stopped.
 - Five minutes without completing authorization expires the setup. A new setup requires a reboot; there is no automatic fallback or stored network.
 
-After START, UART input is no longer parsed as configuration. Control-C or Control-D terminates the active session; bounded input polling only looks for those abort characters. The client stops issuing new USB commands, closes its UDP socket, stops/deinitializes Wi-Fi, and requests logical USB root-port disable while draining old transfers. This is not a guarantee of physical VBUS removal on an arbitrary board: only the reviewed board power path or physically disconnecting power can ensure that. Reboot for a new setup with a fresh agreed session. Connection timeout, Wi-Fi loss, USB fault, conflicting input or idle expiry also terminates without automatic replay or rearm.
+After START, UART input is no longer parsed as configuration. Control-C or Control-D terminates the active session; bounded input polling only looks for those abort characters. The client stops issuing new USB commands, closes its UDP socket, stops/deinitializes Wi-Fi, and requests logical USB root-port disable while draining old transfers. This is not a guarantee of physical VBUS removal on an arbitrary board: only the reviewed board power path or physically disconnecting power can ensure that. Reboot for a new setup with a fresh agreed session ID and shared key. Connection timeout, Wi-Fi loss, USB fault, conflicting input or idle expiry also terminates without automatic replay or rearm.
 
 ## Data handling
 
-Configuration state and the password-entry buffer are volatile and explicitly cleared on cancel, restart, timeout or consumption. The runtime Wi-Fi configuration copies the credentials into the driver, clears the temporary station structure, disables Wi-Fi NVS configuration and selects RAM storage. The SDK may use NVS for unrelated radio calibration; the application never saves a network password or erases NVS automatically. Driver-managed serial and Wi-Fi RAM may temporarily contain copies; this is not protection against a physical RAM inspection.
+Configuration state, password and shared-key entry buffers are volatile and explicitly cleared on cancel, restart, timeout or consumption. The runtime Wi-Fi configuration copies the credentials into the driver, clears the temporary station structure, disables Wi-Fi NVS configuration and selects RAM storage. The SDK may use NVS for unrelated radio calibration; the application never saves a network password or erases NVS automatically. Driver-managed serial and Wi-Fi RAM may temporarily contain copies; this is not protection against a physical RAM inspection.
 
-There are no credential Kconfig values, default passwords, startup files, or generated credential-bearing firmware artifacts. Setup messages contain fixed prompts only. Wi-Fi diagnostics are reduced and the application does not log the user-provided SSID, passphrase, peer address or session ID. A terminal with local echo or capture enabled could still record typed information; configure the terminal locally.
+The shared key is used by the RAM-only HMAC session and cleared when the session stops. There are no credential or key Kconfig values, default passwords, startup files, or generated credential-bearing firmware artifacts. Setup messages contain fixed prompts only. Wi-Fi diagnostics are reduced and the application does not log the user-provided SSID, passphrase, peer address, session ID or shared key. A terminal with local echo or capture enabled could still record typed information; configure the terminal locally.
 
 ## Validation
 
-The portable parser is tested on Linux for field limits, overflow, backspace/CRLF, invalid control characters, decimal ports, hexadecimal counters, private IPv4 and subnet validation, explicit START, abort/restart, timeout, one-time consumption and clearing. A deterministic randomized test processes 512 setup streams; 443 exercise control-character aborts, checking bounded state and clearing. UART and Wi-Fi behavior have not been tested on hardware.
+The portable parser is tested on Linux for field limits, overflow, backspace/CRLF, invalid control characters, decimal ports, hexadecimal counters, private IPv4 and subnet validation, exact 64-digit secret parsing, explicit START, abort/restart, timeout, one-time consumption and clearing. A deterministic randomized test processes 512 setup streams; 443 exercise control-character aborts, checking bounded state and clearing. UART and Wi-Fi behavior have not been tested on hardware.

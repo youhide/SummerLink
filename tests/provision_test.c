@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
+static const char fixture_key[]="0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20";
 static sl_setup_event line(sl_setup *s,const char *p,uint64_t now) {
     while(*p)assert(sl_setup_feed(s,(uint8_t)*p++,now)==SL_SETUP_NONE);
     return sl_setup_feed(s,'\n',now);
@@ -19,6 +20,7 @@ static void valid(sl_setup *s,uint64_t now) {
     assert(line(s,"42465",now)==SL_SETUP_ADVANCE);
     assert(line(s,"1",now)==SL_SETUP_ADVANCE);
     assert(line(s,"0xabcdef1234567890",now)==SL_SETUP_ADVANCE);
+    assert(line(s,fixture_key,now)==SL_SETUP_ADVANCE);
     assert(s->field==SL_SETUP_CONFIRM);
 }
 static void fields(void) {
@@ -53,6 +55,13 @@ static void fields(void) {
     const char *bad_sessions[]={"","0","0x","0x0","-1","foo","10000000000000000","0x12345678901234567"};
     for(size_t i=0;i<sizeof bad_sessions/sizeof bad_sessions[0];i++)assert(line(&s,bad_sessions[i],11)==SL_SETUP_INVALID);
     assert(line(&s,"FFFFFFFFFFFFFFFF",11)==SL_SETUP_ADVANCE);
+    for(unsigned i=0;i<65;i++)assert(sl_setup_feed(&s,'a',11)==SL_SETUP_NONE);
+    assert(sl_setup_feed(&s,'\n',11)==SL_SETUP_INVALID && zero(s.line,sizeof s.line));
+    assert(line(&s,"0000000000000000000000000000000000000000000000000000000000000000",11)==SL_SETUP_INVALID);
+    assert(line(&s,"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",11)==SL_SETUP_INVALID);
+    assert(line(&s,"0102030405060708",11)==SL_SETUP_INVALID);
+    assert(line(&s,"0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2z",11)==SL_SETUP_INVALID);
+    assert(line(&s,fixture_key,11)==SL_SETUP_ADVANCE && zero(s.line,sizeof s.line));
     assert(!sl_setup_take(&s,&config));
     assert(line(&s,"start",12)==SL_SETUP_INVALID);
     assert(line(&s,"START",12)==SL_SETUP_AUTHORIZED && sl_setup_take(&s,&config));
@@ -65,7 +74,7 @@ static void aborts(void) {
     sl_setup s;sl_runtime_config cfg;
     sl_setup_init(&s,true,0);valid(&s,1);
     assert(line(&s,"RESTART",2)==SL_SETUP_RESTART && s.field==SL_SETUP_SSID);
-    assert(zero(s.config.password,sizeof s.config.password));
+    assert(zero(s.config.password,sizeof s.config.password)&&zero(s.config.secret,sizeof s.config.secret));
     valid(&s,3);assert(line(&s,"ABORT",4)==SL_SETUP_ABORT && zero(&s.config,sizeof s.config));
     assert(!sl_setup_take(&s,&cfg));
     sl_setup_init(&s,true,5);assert(line(&s,"SSID",6)==SL_SETUP_ADVANCE);
@@ -73,11 +82,21 @@ static void aborts(void) {
     assert(sl_setup_feed(&s,3,7)==SL_SETUP_ABORT && zero(s.line,sizeof s.line) && zero(&s.config,sizeof s.config));
     sl_setup_init(&s,true,0);valid(&s,1);assert(sl_setup_tick(&s,300000)==SL_SETUP_ABORT && zero(&s.config,sizeof s.config));
     sl_setup_init(&s,true,10);assert(sl_setup_tick(&s,9)==SL_SETUP_ABORT);
+    sl_setup_init(&s,true,0);
+    assert(line(&s,"SSID",1)==SL_SETUP_ADVANCE);
+    assert(line(&s,"abcdefgh",1)==SL_SETUP_ADVANCE);
+    assert(line(&s,"10.0.0.2",1)==SL_SETUP_ADVANCE);
+    assert(line(&s,"",1)==SL_SETUP_ADVANCE&&line(&s,"",1)==SL_SETUP_ADVANCE);
+    assert(line(&s,"0",1)==SL_SETUP_ADVANCE&&line(&s,"1",1)==SL_SETUP_ADVANCE);
+    assert(s.field==SL_SETUP_SECRET);
+    for(unsigned i=0;i<31;i++)assert(sl_setup_feed(&s,(uint8_t)fixture_key[i],2)==SL_SETUP_NONE);
+    assert(sl_setup_feed(&s,3,2)==SL_SETUP_ABORT && zero(&s.config,sizeof s.config)&&zero(s.line,sizeof s.line));
     sl_setup_init(&s,false,0);assert(s.field==SL_SETUP_CONFIRM&&!sl_setup_take(&s,&cfg));
     assert(line(&s,"START",1)==SL_SETUP_AUTHORIZED&&sl_setup_take(&s,&cfg));assert(!cfg.lan);
     sl_setup_init(&s,true,0);valid(&s,1);assert(line(&s,"START",2)==SL_SETUP_AUTHORIZED&&sl_setup_take(&s,&cfg));
     assert(cfg.local_port==42464 && cfg.peer_port==42465 && cfg.player==1 && cfg.session==UINT64_C(0xabcdef1234567890));
     assert(!strcmp(cfg.ssid,"Local WiFi") && !strcmp(cfg.password,"pass word!"));
+    for(unsigned i=0;i<32;i++)assert(cfg.secret[i]==i+1);
     sl_secure_clear(&cfg,sizeof cfg);
 }
 static void subnet(void) {
