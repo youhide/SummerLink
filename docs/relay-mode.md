@@ -22,7 +22,7 @@ In a reviewed development build, enable USB host, trusted-LAN multiplayer and th
 
 The runtime region address and port use the existing peer fields and are still required to be a different unicast host on the same private subnet after DHCP. A connected UDP socket restricts inbound packets to that configured address. No server lookup, external DNS, Internet route, automatic fallback or remote credentials are added to the firmware. The standalone local LAN path does not depend on the regional service.
 
-The regional credential contains the game session identifier, player role, room, regional endpoint and regional role key. For firmware, those fields would be entered separately via local UART; the game session key must be generated independently and shared only with the other cooperating peer. The room invitation is not a role key. See [local provisioning](local-setup.md) and [room generation](../server/rooms.md).
+The regional credential contains the game session identifier, player role, room, regional endpoint and regional role key. For firmware, those fields can be prepared using [paired provisioning](../server/pair.md) and entered via local UART. The helper generates a fresh independent shared game key for both peers while keeping the regional role keys separate. The room invitation is not a role key. See [local provisioning](local-setup.md) and [room generation](../server/rooms.md).
 
 ## Bounded client behavior
 

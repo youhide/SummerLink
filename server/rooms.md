@@ -46,7 +46,7 @@ summerlink-directory join-room "$HOME/.summerlink-local/mailbox" \
   "$HOME/.summerlink-local/invite.local" "$HOME/.summerlink-local/guest.local"
 ```
 
-The client writes fresh private files, never prints their secrets. The host and guest credential files contain `SLB1 credentials ROOM SESSION ENDPOINT ROLE ROLE_KEY`; the separate invite file contains only `ROOM INVITE_TOKEN`. Do not share the host or guest role-key file with anyone else. The invitation must be kept private; it permits exactly one guest claim and is invalid after consumption or 60 seconds. The room expires 120 seconds after creation, not after the join. A new room has a fresh game session identifier but does not generate a game HMAC key.
+The client writes fresh private files, never prints their secrets. The host and guest credential files contain `SLB1 credentials ROOM SESSION ENDPOINT ROLE ROLE_KEY`; the separate invite file contains only `ROOM INVITE_TOKEN`. Do not share the host or guest role-key file with anyone else. The invitation must be kept private; it permits exactly one guest claim and is invalid after consumption or 60 seconds. The room expires 120 seconds after creation, not after the join. For the optional firmware mode, the [paired provisioning helper](pair.md) can construct the two UART field streams with a fresh independent game key. A new room has a fresh game session identifier but does not generate a game HMAC key.
 
 A local regional node may also take the optional catalog arguments after the mailbox path: `CATALOG:PORT NODE_ID PRIVATE_NODE_KEY`. Static rooms are supported in the normal configuration file; an empty private file is accepted for dynamic-only mode.
 

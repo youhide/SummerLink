@@ -25,6 +25,8 @@ The peer must also be a different unicast address on the same directly connected
 
 In optional RELAY mode, enter two additional fields after the independent game key: the regional room identifier (1–16 lowercase letters, digits or hyphens, not starting with a hyphen), and the distinct 64-digit regional role key. The room, role and session must match an issued regional credential, not the invitation token. Both keys must be different. The regional address must still be on the directly connected private subnet. This is a compile-tested firmware path; the server provides an explicit [private-LAN listener](../server/private-lan.md), but actual private-interface and physical bridge interoperability remain unverified. See [regional mode](relay-mode.md).
 
+For two RELAY-mode players, the [owner-local paired provisioning helper](../server/pair.md) generates the exact field sequence for both UART setups without placing START in either file.
+
 At the confirmation prompt:
 
 - **START** authorizes the local action: initialize the station and USB host for this session. A probe-only build asks for START without collecting any network fields.

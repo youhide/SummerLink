@@ -219,3 +219,5 @@ pub mod broker;
 pub mod client;
 
 pub mod private_lan;
+
+pub mod pair;

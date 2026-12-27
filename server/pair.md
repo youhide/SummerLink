@@ -1,0 +1,71 @@
+# Paired private firmware provisioning
+
+The `provision-pair` helper turns two matching regional room credentials into two private UART input files for the optional ESP32-S3 RELAY mode. It creates a fresh 256-bit game HMAC secret shared by the pair, independently of their two regional role keys. No network, serial port, hardware, server request or cloud service is accessed by the helper.
+
+## Prepare input files
+
+Use the [private-LAN regional listener](private-lan.md) and its owner-local [room creation and join workflow](rooms.md) for the two regional role records. The helper accepts one role 0 and one role 1 record in either order, but requires exactly the same room identifier, game session and private regional address/port. It rejects duplicated roles/keys, invalid or non-private endpoints, malformed records and degenerate keys.
+
+Prepare two owner-private Wi-Fi input files in advance, one for each player. Each has exactly three LF-delimited lines:
+
+1. SSID (1–32 UTF-8 bytes, without control characters).
+2. WPA2 passphrase (8–63 printable ASCII bytes).
+3. Local UDP port (1024–65535; an empty third line uses 42464).
+
+For an empty port, terminate both the passphrase line and the blank third line with LF. The players can use the same Wi-Fi network file if appropriate, or separate files. Neither file is sent to the regional service.
+
+Use an owner-only directory and files with no group/other access. For example, in a private local **Bash** terminal, the following only reads values from stdin, does not echo the passphrase, and uses the shell's builtin `printf`:
+
+```sh
+set +x
+umask 077
+set -o noclobber
+mkdir -p "$HOME/.summerlink-local"
+read -r -p 'SSID: ' ssid
+read -r -s -p 'WPA2 passphrase: ' passphrase
+printf '\n'
+read -r -p 'Local UDP port [42464]: ' port
+printf '%s\n%s\n%s\n' "$ssid" "$passphrase" "$port" > "$HOME/.summerlink-local/wifi0.local"
+unset ssid passphrase port
+```
+
+Repeat with `wifi1.local` if the second player has different settings. Do not type secrets directly into shell commands, enable tracing/capture, or put either file in a repository.
+
+## Create the pair
+
+With two fresh joined role files, run the built server binary with paths only. Output 0 always corresponds to player 0, and output 1 to player 1, independent of role-input order.
+
+```sh
+summerlink-directory provision-pair \
+  "$HOME/.summerlink-local/host.local" \
+  "$HOME/.summerlink-local/guest.local" \
+  "$HOME/.summerlink-local/wifi0.local" \
+  "$HOME/.summerlink-local/wifi1.local" \
+  "$HOME/.summerlink-local/uart0.local" \
+  "$HOME/.summerlink-local/uart1.local"
+```
+
+For the same Wi-Fi settings, provide `wifi0.local` as both Wi-Fi input paths. The command reads only private regular files, rejects symbolic-link inputs, requires owner-private output directories, and creates new mode-0600 output files. It refuses existing files rather than replacing them. No keys, SSIDs, passwords or output contents are printed. If generation or writing fails, newly created output files are removed.
+
+Each output contains exactly 11 lines in firmware prompt order: RELAY, SSID, passphrase, private regional IPv4, local port, regional port, role, game session, independent shared game key, room ID and that player's regional role key. The helper never appends START. Both cooperating N64 games still need the matching session identifier and complementary roles. The firmware independently verifies that the regional host is a different unicast address on its directly connected private subnet.
+
+Generate the pair as close as possible to testing: the broker invitation expires 60 seconds after creating the room, and the room itself expires 120 seconds after creation. Prepare Wi-Fi settings, firmware and terminal setup beforehand. If time expires or a role was already bound, create a fresh room and new output filenames rather than reusing old admission credentials. Pair generation does not renew a room or check live room state.
+
+## Enter the fields manually
+
+Use the [local UART setup](../docs/local-setup.md) with local echo and capture disabled, after the board and power review. At the RELAY-mode selection prompt, enter the corresponding private file's fields one line at a time (or use a reviewed terminal's paced local paste facility so prompts and line boundaries are preserved). Never pass the file to a public terminal logger.
+
+Once the firmware reaches its confirmation prompt, review the setup and manually type START when ready. This explicit action authorizes USB host and Wi-Fi initialization. The helper does not connect to a serial device or issue any command. Abort, restart and timeout still use the existing firmware behavior.
+
+Both output files contain Wi-Fi and game credentials. Keep each file private; do not share the other player's regional role key. Remove obsolete role, invite and UART files through normal owner-controlled private file management. The helper is not a password store or an encrypted transport.
+
+## Reproducible validation
+
+```sh
+cargo test --locked --test pair
+cargo test --locked --test pair_process
+```
+
+The native tests verify matching room/session/endpoint/roles, separate keys, strict Wi-Fi field limits, and exact UART field order. The process test generates real random regional role credentials through the broker with a synthetic private subnet, runs the CLI using private files, verifies mode-0600 outputs, rejects overwrites, insecure inputs/output directories and symbolic-link inputs, and checks that no credentials are printed.
+
+The generated streams are then consumed by the existing C firmware setup parser. The test proves that the parser remains at the explicit confirmation step, authorizes START only inside the host simulation, initializes independent SLR1 credentials, performs mutual SLN3 game authentication with the generated shared key, and rejects forged and replayed game packets. Repeated generation produces a different game key. No device, actual private interface or real network credentials are involved.

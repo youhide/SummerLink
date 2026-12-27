@@ -32,7 +32,7 @@ summerlink-directory region-lan 192.168.50.10:46001 eth0 \
   "$HOME/.summerlink-local/lan-mailbox"
 ```
 
-The private [room workflow](rooms.md) remains entirely local to the operator. The optional mailbox issues fresh role credentials containing exactly the verified regional address/port. Configure the two cooperating firmware endpoints with the matching room, role, session and distinct role keys, using the [optional regional firmware transport](../docs/relay-mode.md). Both game peers must independently share a fresh game HMAC key. Do not send credentials to public issues, logs or the directory. The Linux reference adapter remains loopback-only.
+The private [room workflow](rooms.md) remains entirely local to the operator. The optional mailbox issues fresh role credentials containing exactly the verified regional address/port. Use [paired firmware provisioning](pair.md) to generate separate private UART field files from the two role records. This creates one independent shared game key and preserves distinct role keys. The [optional regional firmware transport](../docs/relay-mode.md) accepts those fields through UART; the local owner must still authorize START manually. Do not send credentials to public issues, logs or the directory. The Linux reference adapter remains loopback-only.
 
 ## Security and bounds
 

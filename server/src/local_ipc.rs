@@ -263,3 +263,59 @@ pub fn join(path: &Path, invite_file: &Path, role_file: &Path) -> io::Result<()>
     }
     result
 }
+
+/// Prepare two private UART files. Read and validate first, then reserve both
+/// output paths. The actual local user must still authorize START on device.
+pub fn provision_pair(
+    role_files: [&Path; 2],
+    wifi_files: [&Path; 2],
+    output_files: [&Path; 2],
+) -> io::Result<()> {
+    use summerlink_directory::pair::{build_pair, RoleRecord, WifiFields};
+    let read = |path: &Path, max: usize| {
+        let meta = fs::symlink_metadata(path)?;
+        read_private(path, meta.uid(), max)
+    };
+    let err = |e: summerlink_directory::pair::PairError| {
+        io::Error::new(io::ErrorKind::InvalidInput, e.to_string())
+    };
+    let a = RoleRecord::parse(&read(role_files[0], 256)?).map_err(err)?;
+    let b = RoleRecord::parse(&read(role_files[1], 256)?).map_err(err)?;
+    let wifi = [
+        WifiFields::parse(&read(wifi_files[0], 128)?).map_err(err)?,
+        WifiFields::parse(&read(wifi_files[1], 128)?).map_err(err)?,
+    ];
+    let bundle = build_pair(a, b, wifi, || random().ok()).map_err(err)?;
+    // Require owner-private destination directories too; no world-readable
+    // filename discovery and no symlink final output through create_new.
+    let normalize = |path: &Path| -> io::Result<PathBuf> {
+        let parent = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
+        let (parent, _) = private_directory(parent)?;
+        Ok(parent.join(path.file_name().ok_or_else(invalid)?))
+    };
+    let output_files = [normalize(output_files[0])?, normalize(output_files[1])?];
+    let mut a = reserve(&output_files[0])?;
+    let mut b = match reserve(&output_files[1]) {
+        Ok(f) => f,
+        Err(e) => {
+            let _ = fs::remove_file(&output_files[0]);
+            return Err(e);
+        }
+    };
+    let result = (|| {
+        a.write_all(bundle[0].as_bytes())?;
+        b.write_all(bundle[1].as_bytes())?;
+        a.sync_all()?;
+        b.sync_all()
+    })();
+    if result.is_err() {
+        drop(a);
+        drop(b);
+        let _ = fs::remove_file(&output_files[0]);
+        let _ = fs::remove_file(&output_files[1]);
+    }
+    result
+}

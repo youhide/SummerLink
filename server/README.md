@@ -75,6 +75,10 @@ The default regional service remains loopback-only. The separate, opt-in `region
 
 The optional `region-local` mode provisions ephemeral rooms through an owner-private local mailbox. `create-room` generates independent host and guest credentials and a one-time invitation; `join-room` consumes that invitation. Neither the catalog nor UDP exposes credentials. See [local room workflow and limits](rooms.md). This is a Linux provisioning workflow only, not consumer Internet matchmaking.
 
+## Paired firmware setup
+
+The owner-local `provision-pair` helper validates the two generated role records and two private Wi-Fi input files, generates one independent shared game key, and writes separate role-ordered UART field files without printing credentials or issuing START. See [paired provisioning](pair.md).
+
 ## Host-side relay adapter
 
 The Linux reference adapter reads a private generated role credential, performs SLR1 admission and peer confirmation, and bridges opaque SLN3 datagrams between a configured local game endpoint and the regional service. The existing C SLN3/OpenSSL implementation is exercised through two separate adapter processes. See [reference client setup and validation](client.md). No game key is passed to the relay adapter or regional service.
