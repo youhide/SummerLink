@@ -25,7 +25,8 @@
 | ESP32-S3 USB + authenticated LAN UDP firmware | Runtime setup, HMAC/replay gate and official ESP-IDF cross-build; hardware pending |
 | Cooperating N64 game integration | Paced sampling, bounded SC64 service and both original demo cross-builds verified offline |
 | Community node directory | Local Rust registration/heartbeat prototype, authenticated leases tested on UDP loopback |
-| Internet matchmaking, regional rendezvous, relays, RetroAchievements, cloud saves | Planned |
+| Regional rooms and relay | Local Rust two-peer admission, discovery and restricted SLN3 forwarding tested over UDP |
+| Internet matchmaking, public NAT traversal, RetroAchievements, cloud saves | Planned |
 
 ## Developer setup
 

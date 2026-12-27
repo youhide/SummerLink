@@ -5,9 +5,9 @@ The open/community hosting architecture separates **discovery**, **regional rend
 | Plane | Responsibility | Availability |
 |---|---|---|
 | Directory | Optional catalog of enrolled regional nodes and recently observed reachability | Local prototype implemented |
-| Regional node | Session setup, compatibility checks, authenticated peer rendezvous | Planned |
+| Regional node | Explicit room admission and authenticated peer rendezvous | Local prototype implemented |
 | Direct peers | Input-only synchronized game execution | Authenticated LAN path implemented |
-| Relay | Forward encrypted authorized session datagrams only when direct connectivity fails | Planned |
+| Relay | Forward authorized session datagrams between two fixed endpoints | Local prototype implemented; encrypted Internet transport and fallback selection planned |
 
 A future official catalog could list independent operators without becoming a mandatory control point. Players should be able to select an operator directly. Managed official hosting, donations and sponsorship are possibilities, not services available today.
 
@@ -54,11 +54,15 @@ summerlink-directory list 127.0.0.1:46000
 
 The last command lists only responding nodes, their configured regions, observed local endpoints and remaining lease time in milliseconds. Stop a node to see the lease expire. Catalog config contains one `id region key` record per line. Key files must be regular files without group or other access; keep them out of source control. Neither program logs keys. The node renews periodically and tolerates ordinary dropped challenge/ack messages with bounded retries.
 
+## Regional rooms and relay
+
+The same executable now provides a separate `region` mode with pre-enrolled two-player rooms, authenticated peer endpoint discovery, and bounded forwarding of the existing SLN3 game datagrams. See [protocol, operator setup and local tests](regional.md). The firmware does not yet use this mode; games retain their own authentication keys and LAN play is unaffected.
+
 ## Boundaries before external hosting
 
 - Choose and publish the project's distribution license before community redistribution.
 - Define enrollment, key rotation/revocation, trust roots, encrypted transport, abuse/rate limits, private address handling and operator requirements before permitting any non-loopback endpoint.
-- Implement a regional rendezvous service with short-lived session authorization, independent peer identity and explicit game/build compatibility checks. A directory must not mint gameplay credentials.
-- Test authenticated direct connectivity and NAT traversal first; only then design an encrypted, quota-limited relay with no arbitrary destination forwarding.
+- Extend the local regional rendezvous service with reviewed remote session authorization, independent peer identity and explicit game/build compatibility checks. A directory must not mint gameplay credentials.
+- Test authenticated direct connectivity and NAT traversal first; only then expose the restricted relay through an encrypted, quota-limited production transport.
 - Define measurement and privacy policies. Do not pretend a registered node represents a player, advertise geographic latency without measuring it, or publish private participant addresses.
 - No infrastructure is deployed, no real hosts or players are listed, and the ESP32 firmware does not depend on this service.

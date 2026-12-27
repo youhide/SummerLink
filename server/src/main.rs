@@ -63,6 +63,43 @@ fn catalog(bind: SocketAddr, path: &str) -> io::Result<()> {
         }
     }
 }
+fn region(bind: SocketAddr, path: &str) -> io::Result<()> {
+    use summerlink_directory::region::{Region, MAX_PACKET};
+    let mut region = Region::default();
+    let contents = private_file(path)?;
+    for line in contents.lines() {
+        let f: Vec<_> = line.split(' ').collect();
+        if f.len() != 4
+            || !region.provision(
+                0,
+                f[0],
+                u64::from_be_bytes(unhex::<8>(f[1]).ok_or_else(invalid)?),
+                [
+                    unhex(f[2]).ok_or_else(invalid)?,
+                    unhex(f[3]).ok_or_else(invalid)?,
+                ],
+            )
+        {
+            return Err(invalid());
+        }
+    }
+    if contents.is_empty() {
+        return Err(invalid());
+    }
+    let socket = UdpSocket::bind(bind)?;
+    let start = Instant::now();
+    let mut buf = [0; MAX_PACKET + 1];
+    loop {
+        let (n, src) = socket.recv_from(&mut buf)?;
+        if let Some(reply) =
+            region.handle(start.elapsed().as_millis() as u64, src, &buf[..n], || {
+                random().ok()
+            })
+        {
+            let _ = socket.send_to(reply.packet.as_bytes(), reply.destination);
+        }
+    }
+}
 fn exchange(
     socket: &UdpSocket,
     packet: &str,
@@ -151,11 +188,12 @@ fn list(remote: SocketAddr) -> io::Result<()> {
 fn main() -> io::Result<()> {
     let args: Vec<_> = std::env::args().collect();
     match args.get(1).map(String::as_str) {
+        Some("region") if args.len() == 4 => region(addr(&args[2])?, &args[3]),
         Some("catalog") if args.len() == 4 => catalog(addr(&args[2])?, &args[3]),
         Some("node") if args.len() == 5 => node(addr(&args[2])?, &args[3], &args[4]),
         Some("list") if args.len() == 3 => list(addr(&args[2])?),
         _ => {
-            eprintln!("usage: summerlink-directory catalog LOOPBACK:PORT PRIVATE_CONFIG | node LOOPBACK:PORT ID PRIVATE_KEY | list LOOPBACK:PORT");
+            eprintln!("usage: summerlink-directory catalog LOOPBACK:PORT PRIVATE_CONFIG | region LOOPBACK:PORT PRIVATE_ROOMS | node LOOPBACK:PORT ID PRIVATE_KEY | list LOOPBACK:PORT");
             Err(invalid())
         }
     }
