@@ -33,8 +33,16 @@ bool sl_local_peer(uint32_t local,uint32_t mask,uint32_t peer) {
     uint32_t hosts=~mask;
     if(!sl_private_ipv4(local) || !sl_private_ipv4(peer) || !mask ||
         (hosts&(hosts+1)) || local==peer || (local&mask)!=(peer&mask))return false;
+    /* Reject masks that make any public range directly reachable. */
+    uint32_t network=local&mask;
+    if(!sl_private_ipv4(network)||!sl_private_ipv4(network|hosts))return false;
     uint32_t local_host=local&hosts,peer_host=peer&hosts;
     return local_host && local_host!=hosts && peer_host && peer_host!=hosts;
+}
+bool sl_local_binding_matches(uint32_t bound_ip,uint32_t bound_mask,uint32_t peer,
+                             uint32_t current_ip,uint32_t current_mask) {
+    return bound_ip==current_ip && bound_mask==current_mask &&
+        sl_local_peer(current_ip,current_mask,peer);
 }
 static bool parse_ipv4(const uint8_t *p,size_t n,uint32_t *out) {
     uint32_t ip=0;size_t i=0;

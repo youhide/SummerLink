@@ -20,7 +20,7 @@ This runs all portable normal/sanitized C suites, Rust format/Clippy/tests, and 
 PREFLIGHT_IDF=1 sh scripts/preflight.sh
 ```
 
-The command builds disabled, probe-only, direct-only and relay-enabled images in a new ignored local build directory and checks generated feature flags, RAM-only Wi-Fi configuration and main-task stack allowance. The final offline pass produced 204,960 / 282,224 / 838,672 / 838,768-byte images respectively with the pinned official toolchain. It never flashes or deploys. For optional native cross-library HMAC verification, provide `MBEDTLS_INCLUDE` and `MBEDTLS_LIB` from the pinned official Mbed TLS source; the preflight runs both game and relay verification with those paths.
+The command builds disabled, probe-only, direct-only and relay-enabled images in a new ignored local build directory and checks generated feature flags, RAM-only Wi-Fi configuration and main-task stack allowance. The final offline pass produced 204,960 / 282,224 / 839,120 / 839,232-byte images respectively with the pinned official toolchain. It never flashes or deploys. For optional native cross-library HMAC verification, provide `MBEDTLS_INCLUDE` and `MBEDTLS_LIB` from the pinned official Mbed TLS source; the preflight runs both game and relay verification with those paths.
 
 To also cross-build both original N64 game roles, activate the official libdragon toolchain described in [cooperative game](cooperative-game.md) and run:
 
@@ -49,7 +49,7 @@ The independent [community directory](../server/README.md) can also be built and
 - Role keys and game keys are independent. Static regional rooms, the owner broker, host adapter and C firmware reject degenerate all-equal role keys; a fresh CSPRNG key is still mandatory.
 - Room create/join and paired provisioning stage and sync complete private credential and UART streams before publishing final names; interrupted writes do not create empty or partial final streams. The local owner must still explicitly confirm START.
 - Inner SLN3 authentication/replay, outer SLR1 admission/replay, absolute room/invite expiration, source binding, private address policy, malformed data, queue/room limits and generated UART compatibility have dedicated native tests.
-- Actual private-NIC bind, interface/route changes while traffic flows, and private-source enforcement on a real reviewed Linux LAN remain unverified. The isolated test environment has loopback only; synthetic interface/route records and live loopback processes are not a substitute for this gate.
+- Firmware binds the originally verified private station address, rejects masks extending into public ranges, and checks the interface/address/mask on DHCP events plus a 100 ms fallback. Portable regression tests cover broad-prefix rejection, unchanged renewal and changed bindings. Actual private-NIC bind, interface/route changes while traffic flows, and private-source enforcement on a real reviewed Linux LAN remain unverified. The isolated test environment has loopback only; synthetic interface/route records and live loopback processes are not a substitute for this gate.
 
 ## Physical prerequisites (not yet verified)
 

@@ -22,7 +22,7 @@
 #include "lwip/inet.h"
 #include "lwip/sockets.h"
 
-enum { WIFI_READY_BIT=BIT0, WIFI_FAILED_BIT=BIT1, MAX_RX_PER_PUMP=8 };
+enum { WIFI_READY_BIT=BIT0, WIFI_FAILED_BIT=BIT1, WIFI_IP_CHECK_BIT=BIT2, MAX_RX_PER_PUMP=8, IP_CHECK_MS=100 };
 static const char *TAG="summerlink_lan";
 static struct {
     EventGroupHandle_t events;
@@ -37,7 +37,8 @@ static struct {
     uint16_t local_port,peer_port;
     unsigned player;
     uint64_t session;
-    uint64_t started;
+    uint64_t started,ip_checked;
+    uint32_t bound_ip,bound_mask;
     int fd;
     bool armed,game_started,terminated,wifi_initialized,started_wifi,quiesced;
 } lan={.fd=-1};
@@ -56,7 +57,7 @@ static void wifi_event(void *arg,esp_event_base_t base,int32_t id,void *data) {
         failed();
     } else if(base==IP_EVENT && id==IP_EVENT_STA_GOT_IP) {
         if(!(xEventGroupGetBits(lan.events)&WIFI_FAILED_BIT))
-            xEventGroupSetBits(lan.events,WIFI_READY_BIT);
+            xEventGroupSetBits(lan.events,WIFI_READY_BIT|WIFI_IP_CHECK_BIT);
     }
 }
 bool sl_wifi_init(const sl_runtime_config *cfg) {
@@ -121,7 +122,7 @@ bool sl_wifi_arm(sl_host *h,uint64_t now) {
     if(lan.armed || !sl_host_game_ready(h) || sl_wifi_status_at(now)!=SL_WIFI_READY) return false;
     /* Only a directly connected private subnet peer is permitted. */
     esp_netif_ip_info_t info;
-    if(esp_netif_get_ip_info(lan.netif,&info)!=ESP_OK)return false;
+    if(!esp_netif_is_netif_up(lan.netif) || esp_netif_get_ip_info(lan.netif,&info)!=ESP_OK)return false;
     uint32_t local_ip=ntohl(info.ip.addr),peer_ip=ntohl(lan.peer.s_addr),mask=ntohl(info.netmask.addr);
     if(!sl_local_peer(local_ip,mask,peer_ip)) {
         ESP_LOGE(TAG,"Peer must be a different host on the directly connected private IPv4 subnet");return false;
@@ -129,7 +130,7 @@ bool sl_wifi_arm(sl_host *h,uint64_t now) {
     lan.fd=socket(AF_INET,SOCK_DGRAM,IPPROTO_UDP);
     if(lan.fd<0) return false;
     struct sockaddr_in local={.sin_family=AF_INET,.sin_port=htons(lan.local_port),
-                              .sin_addr.s_addr=htonl(INADDR_ANY)};
+                              .sin_addr.s_addr=info.ip.addr};
     struct sockaddr_in remote={.sin_family=AF_INET,.sin_port=htons(lan.peer_port),
                                .sin_addr=lan.peer};
     if(fcntl(lan.fd,F_SETFL,O_NONBLOCK)<0 ||
@@ -149,6 +150,7 @@ bool sl_wifi_arm(sl_host *h,uint64_t now) {
     }
     sl_secure_clear(lan.relay_secret,sizeof lan.relay_secret);
     if(result!=SL_OK){sl_wifi_end();return false;}
+    lan.bound_ip=local_ip;lan.bound_mask=mask;lan.ip_checked=now;
     lan.armed=true;
     ESP_LOGI(TAG,"%s",lan.relay_mode?"Waiting for authenticated regional admission":"Waiting for authenticated LAN peer");
     return true;
@@ -175,8 +177,25 @@ static bool start_game(sl_host *h,uint64_t now) {
     ESP_LOGI(TAG,"Authenticated LAN peer confirmed; cooperative input armed");
     return true;
 }
+/* Recheck every DHCP IP notification and periodically if no event arrived.
+ * Clear before reading so a concurrent notification remains pending. */
+static bool binding_current(uint64_t now) {
+    if(now<lan.ip_checked)return false;
+    EventBits_t changed=xEventGroupGetBits(lan.events);
+    if(!(changed&WIFI_IP_CHECK_BIT) && now-lan.ip_checked<IP_CHECK_MS)return true;
+    xEventGroupClearBits(lan.events,WIFI_IP_CHECK_BIT);
+    esp_netif_ip_info_t info;
+    if(!esp_netif_is_netif_up(lan.netif) || esp_netif_get_ip_info(lan.netif,&info)!=ESP_OK ||
+       !sl_local_binding_matches(lan.bound_ip,lan.bound_mask,ntohl(lan.peer.s_addr),
+                                 ntohl(info.ip.addr),ntohl(info.netmask.addr))) {
+        ESP_LOGW(TAG,"LAN interface binding changed; session stopped");
+        return false;
+    }
+    lan.ip_checked=now;
+    return true;
+}
 bool sl_wifi_pump(sl_host *h,uint64_t now) {
-    if(!lan.armed || sl_wifi_status_at(now)!=SL_WIFI_READY ||
+    if(!lan.armed || sl_wifi_status_at(now)!=SL_WIFI_READY || !binding_current(now) ||
        sl_auth_expired(&lan.auth,now,60000,5000))return false;
     if(lan.game_started && sl_lan_expired(&lan.router,now,15000))return false;
     uint8_t wire[SL_RELAY_MAX+1],inner[SL_AUTH_MAX],input[SL_UDP_MAX];size_t n;
@@ -247,6 +266,7 @@ void sl_wifi_quiesce(void) {
     sl_auth_clear(&lan.auth);sl_secure_clear(lan.secret,sizeof lan.secret);
     sl_relay_clear(&lan.relay);sl_secure_clear(lan.relay_secret,sizeof lan.relay_secret);sl_secure_clear(lan.room,sizeof lan.room);
     lan.session=0;lan.peer.s_addr=0;lan.local_port=lan.peer_port=0;
+    lan.bound_ip=lan.bound_mask=0;lan.ip_checked=0;
 }
 #else
 bool sl_wifi_init(const sl_runtime_config *cfg) {(void)cfg;return false;}

@@ -40,4 +40,7 @@ void sl_setup_cancel(sl_setup *);
 bool sl_private_ipv4(uint32_t);
 /* Require a different unicast host on the local private subnet. */
 bool sl_local_peer(uint32_t local,uint32_t mask,uint32_t peer);
+/* A live socket must retain the exact initially authorized interface address and prefix. */
+bool sl_local_binding_matches(uint32_t bound_ip,uint32_t bound_mask,uint32_t peer,
+                             uint32_t current_ip,uint32_t current_mask);
 #endif

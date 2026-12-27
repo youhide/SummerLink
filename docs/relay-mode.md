@@ -33,7 +33,7 @@ The regional credential contains the game session identifier, player role, room,
 - Input-only traffic is carried through the same bounded Wi-Fi pump and existing SC64 application path; a maximum of eight incoming datagrams is handled per pump. Game-layer input progress and authentication liveness remain in force.
 - Regional codec state has a 120-second local upper lifetime; the server's absolute room expiry may occur earlier. Timeout, sequence exhaustion, time regression, Wi-Fi loss, USB fault or local abort stops the path and clears both role and game keys. There is no automatic re-admission or switch to direct mode; use a fresh explicitly authorized room and game session.
 
-The optional image size is 838,768 bytes (20% application partition free). The firmware default increases the main-task stack allowance to 6 KiB for the bounded outer encoding and authentication frames. This is a compile-time allowance, not a measured hardware stack high-water result.
+The firmware uses the same station-address binding and bounded DHCP/interface revalidation as Direct mode; a changed binding ends the session, rather than silently rebinding. The optional image size is 839,232 bytes (20% application partition free). The firmware default increases the main-task stack allowance to 6 KiB for the bounded outer encoding and authentication frames. This is a compile-time allowance, not a measured hardware stack high-water result.
 
 ## Offline validation
 

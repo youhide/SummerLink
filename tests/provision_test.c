@@ -110,6 +110,18 @@ static void subnet(void) {
     assert(!sl_local_peer(0xc0a80102u,0xffff00ffu,0xc0a801feu));
     assert(!sl_local_peer(0xc0a80102u,0,0x0a000102u));
     assert(!sl_local_peer(0x08080808u,0xffffff00u,0x08080809u));
+    /* Private endpoints are insufficient if the entire connected prefix is not private. */
+    assert(!sl_local_peer(0x0a000102u,0xfe000000u,0x0a000103u));
+    assert(!sl_local_peer(0xac100102u,0xffe00000u,0xac100103u));
+    assert(!sl_local_peer(0xc0a80102u,0xfffe0000u,0xc0a80103u));
+    assert(sl_local_peer(0xac100102u,0xfff00000u,0xac1f0103u));
+    assert(sl_local_peer(0x0a000102u,0xff000000u,0x0aff0103u));
+    assert(sl_local_binding_matches(0xc0a80102u,0xffffff00u,0xc0a80103u,0xc0a80102u,0xffffff00u));
+    assert(!sl_local_binding_matches(0xc0a80102u,0xffffff00u,0xc0a80103u,0xc0a80104u,0xffffff00u));
+    assert(!sl_local_binding_matches(0xc0a80102u,0xffffff00u,0xc0a80103u,0xc0a80102u,0xffff0000u));
+    assert(!sl_local_binding_matches(0xc0a80102u,0xffffff00u,0xc0a80103u,0,0));
+    assert(!sl_local_binding_matches(0xc0a80102u,0xfffe0000u,0xc0a80103u,0xc0a80102u,0xfffe0000u));
+
 }
 static void fuzz(void) {
     uint32_t rng=0x12345678;unsigned aborted=0;

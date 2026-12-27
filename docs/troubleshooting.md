@@ -14,6 +14,8 @@ Stop at the first failing gate instead of enabling more features. SummerLink has
 | Download mode or flash error | Keep cartridge disconnected; confirm the exact ESP32-S3 board and documented bootloader procedure. Do not use erase-flash, --force, or guessed offsets. |
 | `USB probe disabled.` | Expected with default-disabled firmware; it is not a hardware error. Do not enable USB host before the board review. |
 
+If the bridge reports `LAN interface binding changed; session stopped`, verify the original station DHCP reservation, address and subnet mask. A new address, mask or unavailable interface ends the session; do not try to resume the old session. Reboot with fresh agreed credentials only after reconciling the network configuration.
+
 ## Local setup and read-only USB probe
 
 | Symptom | Check / safe action |
