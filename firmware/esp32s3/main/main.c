@@ -10,6 +10,7 @@
 #include "usb/usb_host.h"
 #include "host.h"
 #include "wifi_lan.h"
+#include "local_setup.h"
 
 static const char *TAG="summerlink";
 typedef struct {
@@ -18,7 +19,7 @@ typedef struct {
     usb_device_handle_t device;
     usb_transfer_t *control,*in,*out;
     uint64_t ctrl_token, out_token, epoch;
-    bool control_busy,in_busy,out_busy,claimed,closing,reported,drain_started;
+    bool control_busy,in_busy,out_busy,claimed,closing,reported,drain_started,stopped,root_disabled;
     uint8_t pending_address;
 } bridge;
 static bridge b;
@@ -27,10 +28,11 @@ static void le16(uint8_t *p,uint16_t v) { p[0]=(uint8_t)v; p[1]=(uint8_t)(v>>8);
 
 static void close_path(bridge *s) {
     if(!s->closing) {
+        s->stopped=true;s->pending_address=0;
         sl_wifi_end();
         sl_host_detach(&s->host);
         s->closing=true;
-        ESP_LOGW(TAG,"USB path closed; no automatic command replay");
+        ESP_LOGW(TAG,"USB path closed; no automatic replay. Reboot for new setup.");
     }
 }
 static void control_done(usb_transfer_t *t) {
@@ -63,7 +65,7 @@ static void client_event(const usb_host_client_event_msg_t *event,void *arg) {
     if(event->event==USB_HOST_CLIENT_EVENT_DEV_GONE && event->dev_gone.dev_hdl==s->device) {
         close_path(s); return;
     }
-    if(event->event==USB_HOST_CLIENT_EVENT_NEW_DEV && !s->device && !s->pending_address)
+    if(event->event==USB_HOST_CLIENT_EVENT_NEW_DEV && !s->stopped && !s->device && !s->pending_address)
         s->pending_address=event->new_dev.address;
 }
 static void open_path(bridge *s,uint8_t address) {
@@ -168,7 +170,7 @@ static void process(bridge *s) {
         sl_wifi_status status=sl_wifi_status_at(now);
         if(status==SL_WIFI_FAILED) close_path(s);
         else if(!s->host.game_prepared &&
-            sl_host_prepare_game(&s->host,CONFIG_SUMMERLINK_SESSION,2,CONFIG_SUMMERLINK_PLAYER)!=SL_OK)
+            !sl_wifi_prepare(&s->host))
             close_path(s);
         else if(status==SL_WIFI_READY && sl_host_game_ready(&s->host) && !sl_wifi_arm(&s->host,now))
             close_path(s);
@@ -189,25 +191,59 @@ void app_main(void) {
     /* Keep the USB adapter compiled even in the disabled default. */
     return;
 #endif
+    sl_runtime_config runtime;
+    const bool enable_lan=
 #if CONFIG_SUMMERLINK_ENABLE_LAN
-    if(!sl_wifi_init()) { ESP_LOGE(TAG,"LAN initialization failed"); return; }
+        true;
+#else
+        false;
+#endif
+    if(!sl_local_setup(enable_lan,&runtime))return;
+#if CONFIG_SUMMERLINK_ENABLE_LAN
+    bool wifi_ok=sl_wifi_init(&runtime);
+    sl_secure_clear(&runtime,sizeof runtime);
+    if(!wifi_ok) { sl_wifi_end();sl_wifi_quiesce();sl_local_stop();ESP_LOGE(TAG,"LAN initialization failed; reboot for new setup"); return; }
+#else
+    sl_secure_clear(&runtime,sizeof runtime);
 #endif
     sl_host_init(&b.host);
     const usb_host_config_t cfg={.skip_phy_setup=false,.root_port_unpowered=false,.intr_flags=ESP_INTR_FLAG_LEVEL1};
-    ESP_ERROR_CHECK(usb_host_install(&cfg));
+    if(usb_host_install(&cfg)!=ESP_OK) {
+        sl_wifi_end();sl_wifi_quiesce();sl_local_stop();ESP_LOGE(TAG,"USB host install failed");return;
+    }
     if(xTaskCreate(host_library_task,"sl_usb_lib",4096,NULL,5,NULL)!=pdPASS) {
-        ESP_LOGE(TAG,"USB host task creation failed"); return;
+        (void)usb_host_lib_set_root_port_power(false);
+        sl_wifi_end();sl_wifi_quiesce();sl_local_stop();ESP_LOGE(TAG,"USB host task creation failed");return;
     }
     const usb_host_client_config_t client_cfg={.is_synchronous=false,.max_num_event_msg=5,
         .async={.client_event_callback=client_event,.callback_arg=&b}};
-    ESP_ERROR_CHECK(usb_host_client_register(&client_cfg,&b.client));
+    if(usb_host_client_register(&client_cfg,&b.client)!=ESP_OK) {
+        (void)usb_host_lib_set_root_port_power(false);
+        sl_wifi_end();sl_wifi_quiesce();sl_local_stop();ESP_LOGE(TAG,"USB client registration failed");return;
+    }
     for(;;) {
         /* Library callbacks and state-machine actions are serialized on this task. */
+        if(!b.stopped && sl_local_abort_requested()) {
+            b.stopped=true;b.pending_address=0;
+            close_path(&b);sl_wifi_quiesce();sl_local_stop();
+            ESP_LOGW(TAG,"Local abort: session stopped. Reboot for fresh setup.");
+        }
+#if CONFIG_SUMMERLINK_ENABLE_LAN
+        if(!b.stopped && sl_wifi_status_at(now_ms())==SL_WIFI_FAILED)close_path(&b);
+#endif
+        if(b.stopped && !b.root_disabled) {
+            /* Logical root-port disable; external VBUS hardware is board-specific. */
+            b.root_disabled=true;
+            if(usb_host_lib_set_root_port_power(false)!=ESP_OK)
+                ESP_LOGW(TAG,"USB root-port disable not acknowledged");
+        }
         TickType_t poll=pdMS_TO_TICKS(1);
         esp_err_t err=usb_host_client_handle_events(b.client,poll?poll:1);
         if(err!=ESP_OK && err!=ESP_ERR_TIMEOUT) {
             ESP_LOGE(TAG,"USB client error: %s",esp_err_to_name(err)); close_path(&b);
         }
         process(&b);
+        sl_wifi_quiesce();
+        if(b.stopped)sl_local_stop();
     }
 }

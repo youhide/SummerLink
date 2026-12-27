@@ -1,56 +1,20 @@
 menu "SummerLink"
 config SUMMERLINK_ENABLE_USB_PROBE
-    bool "Enable USB host on a reviewed board"
+    bool "Enable locally authorized USB host on a reviewed board"
+    depends on ESP_CONSOLE_UART_DEFAULT
     default n
     help
         Leave disabled until external VBUS power and reverse-current protection
         have been validated for the specific ESP32-S3 board and cartridge.
-        Read-only identity/version commands are used before any application data.
+        Startup still requires explicit START through local UART0.
 
 config SUMMERLINK_ENABLE_LAN
-    bool "Enable trusted-LAN cooperative multiplayer (requires USB host)"
+    bool "Enable locally provisioned trusted-LAN multiplayer"
     depends on SUMMERLINK_ENABLE_USB_PROBE
     default n
     help
-        Development-only LAN session with a configured peer. No Internet
-        authorization or encryption. Do not expose the UDP port externally.
-
-config SUMMERLINK_WIFI_SSID
-    string "Wi-Fi SSID"
-    depends on SUMMERLINK_ENABLE_LAN
-    default ""
-
-config SUMMERLINK_WIFI_PASSWORD
-    string "Wi-Fi WPA2 password (local build only)"
-    depends on SUMMERLINK_ENABLE_LAN
-    default ""
-
-config SUMMERLINK_PEER_IPV4
-    string "Peer IPv4 address"
-    depends on SUMMERLINK_ENABLE_LAN
-    default ""
-
-config SUMMERLINK_LOCAL_PORT
-    int "Local UDP port"
-    depends on SUMMERLINK_ENABLE_LAN
-    range 1024 65535
-    default 42464
-
-config SUMMERLINK_PEER_PORT
-    int "Peer UDP port"
-    depends on SUMMERLINK_ENABLE_LAN
-    range 1024 65535
-    default 42464
-
-config SUMMERLINK_PLAYER
-    int "Local player index"
-    depends on SUMMERLINK_ENABLE_LAN
-    range 0 1
-    default 0
-
-config SUMMERLINK_SESSION
-    hex "Explicit LAN session ID (match the cooperative game)"
-    depends on SUMMERLINK_ENABLE_LAN
-    range 0x1 0xFFFFFFFF
-    default 0xCAFE1234
+        Development-only LAN session with a locally configured private IPv4 peer.
+        No Internet authorization or encryption. Do not expose the UDP port.
+        SSID, password, peer address, ports, player and session are entered at
+        runtime through UART0 and are not compiled into the firmware.
 endmenu

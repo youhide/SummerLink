@@ -24,9 +24,13 @@ static struct {
     EventGroupHandle_t events;
     sl_lan router;
     struct in_addr peer;
+    esp_netif_t *netif;
+    uint16_t local_port,peer_port;
+    unsigned player;
+    uint64_t session;
     uint64_t started;
     int fd;
-    bool armed,terminated;
+    bool armed,terminated,wifi_initialized,started_wifi,quiesced;
 } lan={.fd=-1};
 
 static void failed(void) {
@@ -46,41 +50,44 @@ static void wifi_event(void *arg,esp_event_base_t base,int32_t id,void *data) {
             xEventGroupSetBits(lan.events,WIFI_READY_BIT);
     }
 }
-bool sl_wifi_init(void) {
-    const char *ssid=CONFIG_SUMMERLINK_WIFI_SSID,*pass=CONFIG_SUMMERLINK_WIFI_PASSWORD;
-    size_t ssid_len=strlen(ssid),pass_len=strlen(pass);
-    if(!ssid_len || ssid_len>32 || pass_len<8 || pass_len>63 ||
-       inet_pton(AF_INET,CONFIG_SUMMERLINK_PEER_IPV4,&lan.peer)!=1) {
-        ESP_LOGE(TAG,"Configure a WPA2 SSID/password and numeric peer IPv4 address");
+bool sl_wifi_init(const sl_runtime_config *cfg) {
+    if(!cfg || !cfg->lan || !sl_private_ipv4(cfg->peer_ipv4) ||
+       cfg->player>1 || !cfg->session || cfg->local_port<1024 || cfg->peer_port<1024)
         return false;
-    }
-    uint32_t ip=ntohl(lan.peer.s_addr);
-    unsigned first=ip>>24;
-    if(!first || first==127 || first>=224 || (ip&0xffu)==255) {
-        ESP_LOGE(TAG,"Peer must be a unicast LAN IPv4 address"); return false;
-    }
+    size_t ssid_len=strnlen(cfg->ssid,sizeof cfg->ssid),pass_len=strnlen(cfg->password,sizeof cfg->password);
+    if(!ssid_len || ssid_len>32 || pass_len<8 || pass_len>63)return false;
+    lan.peer.s_addr=htonl(cfg->peer_ipv4);
+    lan.local_port=cfg->local_port;lan.peer_port=cfg->peer_port;lan.player=cfg->player;lan.session=cfg->session;
+    /* Do not print user fields; disable verbose Wi-Fi/network diagnostics. */
+    esp_log_level_set("wifi",ESP_LOG_NONE);
+    esp_log_level_set("wifi_init",ESP_LOG_NONE);
+    esp_log_level_set("esp_netif_handlers",ESP_LOG_NONE);
     lan.events=xEventGroupCreate();
     if(!lan.events) return false;
     lan.started=(uint64_t)esp_timer_get_time()/1000u;
     /* Never erase an existing partition automatically. Credentials are RAM-only. */
     if(nvs_flash_init()!=ESP_OK || esp_netif_init()!=ESP_OK ||
-       esp_event_loop_create_default()!=ESP_OK || !esp_netif_create_default_wifi_sta())
-        return false;
+       esp_event_loop_create_default()!=ESP_OK)return false;
+    lan.netif=esp_netif_create_default_wifi_sta();if(!lan.netif)return false;
     wifi_init_config_t init=WIFI_INIT_CONFIG_DEFAULT();
-    if(esp_wifi_init(&init)!=ESP_OK ||
-       esp_event_handler_register(WIFI_EVENT,ESP_EVENT_ANY_ID,wifi_event,NULL)!=ESP_OK ||
+    init.nvs_enable=0; /* Prevent Wi-Fi station configuration persistence. */
+    if(esp_wifi_init(&init)!=ESP_OK)return false;
+    lan.wifi_initialized=true;
+    if(esp_event_handler_register(WIFI_EVENT,ESP_EVENT_ANY_ID,wifi_event,NULL)!=ESP_OK ||
        esp_event_handler_register(IP_EVENT,IP_EVENT_STA_GOT_IP,wifi_event,NULL)!=ESP_OK ||
        esp_event_handler_register(IP_EVENT,IP_EVENT_STA_LOST_IP,wifi_event,NULL)!=ESP_OK)
         return false;
     wifi_config_t station={0};
-    memcpy(station.sta.ssid,ssid,ssid_len); memcpy(station.sta.password,pass,pass_len);
+    memcpy(station.sta.ssid,cfg->ssid,ssid_len); memcpy(station.sta.password,cfg->password,pass_len);
     station.sta.threshold.authmode=WIFI_AUTH_WPA2_PSK;
     station.sta.pmf_cfg.capable=true;
-    if(esp_wifi_set_storage(WIFI_STORAGE_RAM)!=ESP_OK ||
-       esp_wifi_set_mode(WIFI_MODE_STA)!=ESP_OK ||
-       esp_wifi_set_config(WIFI_IF_STA,&station)!=ESP_OK ||
-       esp_wifi_start()!=ESP_OK || esp_wifi_set_ps(WIFI_PS_NONE)!=ESP_OK) return false;
-    return true;
+    bool configured=esp_wifi_set_storage(WIFI_STORAGE_RAM)==ESP_OK &&
+       esp_wifi_set_mode(WIFI_MODE_STA)==ESP_OK &&
+       esp_wifi_set_config(WIFI_IF_STA,&station)==ESP_OK;
+    sl_secure_clear(&station,sizeof station);
+    if(!configured || esp_wifi_start()!=ESP_OK)return false;
+    lan.started_wifi=true;
+    return esp_wifi_set_ps(WIFI_PS_NONE)==ESP_OK;
 }
 sl_wifi_status sl_wifi_status_at(uint64_t now) {
     if(!lan.events || lan.terminated || now<lan.started) return SL_WIFI_FAILED;
@@ -90,23 +97,33 @@ sl_wifi_status sl_wifi_status_at(uint64_t now) {
     if(now-lan.started>=30000) return SL_WIFI_FAILED;
     return SL_WIFI_WAITING;
 }
+bool sl_wifi_prepare(sl_host *h) {
+    return sl_host_prepare_game(h,lan.session,2,lan.player)==SL_OK;
+}
 bool sl_wifi_arm(sl_host *h,uint64_t now) {
     if(lan.armed || sl_wifi_status_at(now)!=SL_WIFI_READY) return false;
+    /* Only a directly connected private subnet peer is permitted. */
+    esp_netif_ip_info_t info;
+    if(esp_netif_get_ip_info(lan.netif,&info)!=ESP_OK)return false;
+    uint32_t local_ip=ntohl(info.ip.addr),peer_ip=ntohl(lan.peer.s_addr),mask=ntohl(info.netmask.addr);
+    if(!sl_local_peer(local_ip,mask,peer_ip)) {
+        ESP_LOGE(TAG,"Peer must be a different host on the directly connected private IPv4 subnet");return false;
+    }
     lan.fd=socket(AF_INET,SOCK_DGRAM,IPPROTO_UDP);
     if(lan.fd<0) return false;
-    struct sockaddr_in local={.sin_family=AF_INET,.sin_port=htons(CONFIG_SUMMERLINK_LOCAL_PORT),
+    struct sockaddr_in local={.sin_family=AF_INET,.sin_port=htons(lan.local_port),
                               .sin_addr.s_addr=htonl(INADDR_ANY)};
-    struct sockaddr_in remote={.sin_family=AF_INET,.sin_port=htons(CONFIG_SUMMERLINK_PEER_PORT),
+    struct sockaddr_in remote={.sin_family=AF_INET,.sin_port=htons(lan.peer_port),
                                .sin_addr=lan.peer};
     if(fcntl(lan.fd,F_SETFL,O_NONBLOCK)<0 ||
        bind(lan.fd,(struct sockaddr *)&local,sizeof local)!=0 ||
        connect(lan.fd,(struct sockaddr *)&remote,sizeof remote)!=0 ||
-       sl_lan_init(&lan.router,CONFIG_SUMMERLINK_SESSION,CONFIG_SUMMERLINK_PLAYER,now)!=SL_OK ||
-       sl_host_arm_game(h,CONFIG_SUMMERLINK_SESSION,2,CONFIG_SUMMERLINK_PLAYER)!=SL_OK) {
+       sl_lan_init(&lan.router,lan.session,lan.player,now)!=SL_OK ||
+       sl_host_arm_game(h,lan.session,2,lan.player)!=SL_OK) {
         sl_wifi_end();return false;
     }
     lan.armed=true;
-    ESP_LOGI(TAG,"Trusted-LAN session armed for player %u",(unsigned)CONFIG_SUMMERLINK_PLAYER);
+    ESP_LOGI(TAG,"Trusted-LAN session armed for player %u",lan.player);
     return true;
 }
 static bool transient_datagram_error(int e) {
@@ -146,14 +163,25 @@ bool sl_wifi_pump(sl_host *h,uint64_t now) {
     return true;
 }
 void sl_wifi_end(void) {
-    if(lan.fd>=0) {close(lan.fd);lan.fd=-1;lan.terminated=true;}
-    if(lan.armed) lan.terminated=true;
+    /* Callback-safe state change; socket/driver shutdown happens in the owner task. */
+    if(lan.events)lan.terminated=true;
     lan.armed=false;
 }
+void sl_wifi_quiesce(void) {
+    if(!lan.terminated || lan.quiesced)return;
+    lan.quiesced=true;
+    if(lan.fd>=0){close(lan.fd);lan.fd=-1;}
+    if(lan.started_wifi){(void)esp_wifi_disconnect();(void)esp_wifi_stop();lan.started_wifi=false;}
+    if(lan.wifi_initialized){(void)esp_wifi_deinit();lan.wifi_initialized=false;}
+    sl_secure_clear(&lan.router,sizeof lan.router);
+    lan.session=0;lan.peer.s_addr=0;lan.local_port=lan.peer_port=0;
+}
 #else
-bool sl_wifi_init(void) {return false;}
+bool sl_wifi_init(const sl_runtime_config *cfg) {(void)cfg;return false;}
+bool sl_wifi_prepare(sl_host *h) {(void)h;return false;}
 sl_wifi_status sl_wifi_status_at(uint64_t now) {(void)now;return SL_WIFI_FAILED;}
 bool sl_wifi_arm(sl_host *h,uint64_t now) {(void)h;(void)now;return false;}
 bool sl_wifi_pump(sl_host *h,uint64_t now) {(void)h;(void)now;return false;}
 void sl_wifi_end(void) {}
+void sl_wifi_quiesce(void) {}
 #endif
