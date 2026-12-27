@@ -1,0 +1,82 @@
+{
+  "SummerLink-base-57x28.stl": {
+    "triangles": 2324,
+    "watertight": true,
+    "connected": true,
+    "dimensions_mm": [
+      42.9,
+      65.1,
+      12.1
+    ],
+    "volume_mm3": 9821.837
+  },
+  "SummerLink-base-63.5x28.stl": {
+    "triangles": 2324,
+    "watertight": true,
+    "connected": true,
+    "dimensions_mm": [
+      42.9,
+      71.6,
+      12.1
+    ],
+    "volume_mm3": 10615.877
+  },
+  "SummerLink-fit-coupon-57x28.stl": {
+    "triangles": 692,
+    "watertight": true,
+    "connected": true,
+    "dimensions_mm": [
+      42.9,
+      8.0,
+      12.1
+    ],
+    "volume_mm3": 1430.19
+  },
+  "SummerLink-fit-coupon-63.5x28.stl": {
+    "triangles": 692,
+    "watertight": true,
+    "connected": true,
+    "dimensions_mm": [
+      42.9,
+      8.0,
+      12.1
+    ],
+    "volume_mm3": 1430.19
+  },
+  "SummerLink-lid-57x28.stl": {
+    "triangles": 3812,
+    "watertight": true,
+    "connected": true,
+    "dimensions_mm": [
+      42.9,
+      65.1,
+      7.15
+    ],
+    "volume_mm3": 5477.152
+  },
+  "SummerLink-lid-63.5x28.stl": {
+    "triangles": 3812,
+    "watertight": true,
+    "connected": true,
+    "dimensions_mm": [
+      42.9,
+      71.6,
+      7.15
+    ],
+    "volume_mm3": 6044.992
+  },
+  "SummerLink-plate-57x28.3mf": {
+    "triangles": 6136,
+    "vertices": 3042,
+    "units": "millimeter",
+    "printable_shells": 2,
+    "gap_mm": 8.0
+  },
+  "SummerLink-plate-63.5x28.3mf": {
+    "triangles": 6136,
+    "vertices": 3042,
+    "units": "millimeter",
+    "printable_shells": 2,
+    "gap_mm": 8.0
+  }
+}
