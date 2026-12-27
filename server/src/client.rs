@@ -39,7 +39,7 @@ impl Credential {
             _ => return None,
         };
         let key = unhex(f[6])?;
-        if session == 0 || !local_endpoint(endpoint) || key == [0; 32] {
+        if session == 0 || !local_endpoint(endpoint) || !crate::varied_key(&key) {
             return None;
         }
         Some(Self {

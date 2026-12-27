@@ -29,6 +29,11 @@ pub fn unhex<const N: usize>(s: &str) -> Option<[u8; N]> {
     }
     Some(out)
 }
+/// Reject degenerate all-equal regional and game credentials, matching the
+/// firmware UART parser. Callers must still obtain keys from a CSPRNG.
+pub(crate) fn varied_key(key: &[u8; 32]) -> bool {
+    key.iter().any(|b| *b != key[0])
+}
 pub fn token(s: &str, max: usize) -> bool {
     !s.is_empty()
         && s.len() <= max

@@ -164,7 +164,7 @@ impl Region {
             || session == 0
             || self.rooms.contains_key(id)
             || keys[0] == keys[1]
-            || keys.contains(&[0; 32])
+            || keys.iter().any(|k| !crate::varied_key(k))
             || self
                 .rooms
                 .values()

@@ -58,5 +58,7 @@ test-crypto:
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -DSL_TEST_MBEDTLS -Isrc -I$(MBEDTLS_INCLUDE) src/summerlink.c src/provision.c src/lan.c src/auth.c src/crypto_mbedtls.c tests/crypto_openssl.c tests/auth_test.c $(MBEDTLS_LIB) $(CRYPTO_LIBS) -o $(BUILD)/auth-interop
 	$(BUILD)/auth-interop
+	$(CC) $(CFLAGS) -DSL_RELAY_MBEDTLS -Isrc -I$(MBEDTLS_INCLUDE) src/relay.c src/provision.c src/crypto_mbedtls.c tests/relay_test.c $(MBEDTLS_LIB) -o $(BUILD)/relay-interop
+	$(BUILD)/relay-interop
 clean:
-	rm -f $(BUILD)/test $(BUILD)/sanitize $(BUILD)/session-test $(BUILD)/session-sanitize $(BUILD)/host-test $(BUILD)/host-sanitize $(BUILD)/game-test $(BUILD)/game-sanitize $(BUILD)/lan-test $(BUILD)/lan-sanitize $(BUILD)/cart-test $(BUILD)/cart-sanitize $(BUILD)/pacing-test $(BUILD)/pacing-sanitize $(BUILD)/provision-test $(BUILD)/provision-sanitize $(BUILD)/auth-test $(BUILD)/auth-sanitize $(BUILD)/auth-interop $(BUILD)/progress-test $(BUILD)/progress-sanitize
+	rm -f $(BUILD)/test $(BUILD)/sanitize $(BUILD)/session-test $(BUILD)/session-sanitize $(BUILD)/host-test $(BUILD)/host-sanitize $(BUILD)/game-test $(BUILD)/game-sanitize $(BUILD)/lan-test $(BUILD)/lan-sanitize $(BUILD)/cart-test $(BUILD)/cart-sanitize $(BUILD)/pacing-test $(BUILD)/pacing-sanitize $(BUILD)/provision-test $(BUILD)/provision-sanitize $(BUILD)/auth-test $(BUILD)/auth-sanitize $(BUILD)/auth-interop $(BUILD)/progress-test $(BUILD)/progress-sanitize $(BUILD)/relay-test $(BUILD)/relay-sanitize $(BUILD)/relay-interop

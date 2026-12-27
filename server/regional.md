@@ -21,7 +21,7 @@ The role keys authenticate requests and responses at the regional hop. The separ
 |---|---|
 | Rooms | 16 pre-enrolled rooms maximum; two roles each |
 | Session lifetime | 120 seconds from process provisioning; absolute expiry, no renewal |
-| Admission | Unique 256-bit role keys; 128-bit fresh challenge, five-second pending deadline |
+| Admission | Unique nondegenerate 256-bit role keys; 128-bit fresh challenge, five-second pending deadline |
 | Endpoint | Observed IPv4 UDP source after proof; one endpoint per role, disjoint endpoints, no rebinding |
 | Replay | Independent 64-sequence acceptance window for each bound role; no sequence wrap |
 | Rate | 120 authenticated requests per role per monotonic fixed second; a second boundary can allow two adjacent bursts |

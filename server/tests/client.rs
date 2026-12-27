@@ -5,7 +5,7 @@ use summerlink_directory::{
     region::Region,
     sign,
 };
-const KEYS: [[u8; 32]; 2] = [[41; 32], [42; 32]]; // public test fixtures
+const KEYS: [[u8; 32]; 2] = [fixture(41), fixture(42)]; // public test fixtures
 const SESSION: u64 = 42;
 fn server() -> SocketAddr {
     "127.0.0.1:6000".parse().unwrap()
@@ -168,6 +168,12 @@ fn malformed_credentials_and_bounded_admission_fail_closed() {
     ] {
         assert!(Credential::parse(s).is_none());
     }
+    assert!(Credential::parse(&format!(
+        "SLB1 credentials room {SESSION:016x} {} 0 {}",
+        server(),
+        hex(&[7; 32])
+    ))
+    .is_none());
     let mut a = client(0);
     assert!(a.tick(0).is_some());
     assert!(a.tick(15_000).is_none());
@@ -176,4 +182,10 @@ fn malformed_credentials_and_bounded_admission_fail_closed() {
     assert!(b.tick(10).is_some());
     assert!(b.tick(9).is_none());
     assert!(b.failed());
+}
+
+const fn fixture(seed: u8) -> [u8; 32] {
+    let mut key = [seed; 32];
+    key[31] = seed.wrapping_add(1);
+    key
 }

@@ -28,9 +28,6 @@ impl fmt::Display for PairError {
         })
     }
 }
-fn varied(key: &[u8; 32]) -> bool {
-    key.iter().any(|b| *b != key[0])
-}
 pub struct RoleRecord {
     room: String,
     session: u64,
@@ -60,7 +57,7 @@ impl RoleRecord {
             _ => return Err(err),
         };
         let key = unhex(f[6]).ok_or(err)?;
-        if session == 0 || !private_endpoint(endpoint) || !varied(&key) {
+        if session == 0 || !private_endpoint(endpoint) || !crate::varied_key(&key) {
             return Err(err);
         }
         Ok(Self {
@@ -136,7 +133,7 @@ pub fn build_pair(
         return Err(PairError::DuplicateRoleKey);
     }
     let game = random()
-        .filter(|k| varied(k) && *k != a.key && *k != b.key)
+        .filter(|k| crate::varied_key(k) && *k != a.key && *k != b.key)
         .ok_or(PairError::GameEntropy)?;
     let roles = if a.role == 0 { [a, b] } else { [b, a] };
     Ok(std::array::from_fn(|i| {

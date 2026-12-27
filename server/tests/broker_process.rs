@@ -202,3 +202,48 @@ fn local_create_join_and_udp_role_admission_across_processes() {
     clients[0].send(b"SLB1 create").unwrap();
     assert!(clients[0].recv(&mut [0; 512]).is_err());
 }
+
+#[test]
+fn interrupted_broker_cli_never_exposes_empty_final_credentials() {
+    let dir = std::env::temp_dir().join(format!(
+        "summerlink-broker-limit-test-{}",
+        std::process::id()
+    ));
+    DirBuilder::new().mode(0o700).create(&dir).unwrap();
+    let scratch = Scratch(dir);
+    let mailbox = scratch.0.join("broker");
+    DirBuilder::new().mode(0o700).create(&mailbox).unwrap();
+    // Only a local mailbox marker is needed: the size limit kills the client
+    // during its first request write, before a service ever processes it.
+    private(&mailbox.join("service.active"), "SLB1");
+    let host = scratch.0.join("host.local");
+    let invite = scratch.0.join("invite.local");
+    let guest = scratch.0.join("guest.local");
+    let limited = |args: &[&str]| {
+        Command::new("sh")
+            .args([
+                "-c",
+                "ulimit -f 0; exec \"$@\"",
+                "sh",
+                env!("CARGO_BIN_EXE_summerlink-directory"),
+            ])
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let result = limited(&[
+        "create-room",
+        mailbox.to_str().unwrap(),
+        host.to_str().unwrap(),
+        invite.to_str().unwrap(),
+    ]);
+    assert!(!result.status.success() && !host.exists() && !invite.exists());
+    private(&invite, &format!("0123456789abcdef {}\n", hex(&[7; 32])));
+    let result = limited(&[
+        "join-room",
+        mailbox.to_str().unwrap(),
+        invite.to_str().unwrap(),
+        guest.to_str().unwrap(),
+    ]);
+    assert!(!result.status.success() && !guest.exists());
+}

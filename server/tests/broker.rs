@@ -11,7 +11,7 @@ fn a() -> SocketAddr {
 fn rng(seed: u8) -> impl FnMut() -> Option<[u8; 32]> {
     let mut n = seed;
     move || {
-        let out = [n; 32];
+        let out = fixture(n);
         n += 1;
         Some(out)
     }
@@ -95,4 +95,10 @@ fn malformed_no_entropy_and_duplicate_entropy_fail_closed() {
     let c = b.create(0, &mut r, rng(1)).unwrap();
     assert!(b.create(0, &mut r, rng(1)).is_none());
     assert!(b.join(1, &mut r, &c.room, c.invite).is_some());
+}
+
+const fn fixture(seed: u8) -> [u8; 32] {
+    let mut key = [seed; 32];
+    key[31] = seed.wrapping_add(1);
+    key
 }

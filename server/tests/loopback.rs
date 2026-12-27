@@ -86,7 +86,12 @@ fn catalog_lists_actual_regional_service_endpoints_and_client_probes_them() {
     let rooms = scratch.0.join("rooms.local");
     private(
         &rooms,
-        &format!("room-a {:016x} {} {}\n", 99, hex(&[31; 32]), hex(&[32; 32])),
+        &format!(
+            "room-a {:016x} {} {}\n",
+            99,
+            hex(&fixture(31)),
+            hex(&fixture(32))
+        ),
     );
     let r1 = UdpSocket::bind("127.0.0.1:0").unwrap();
     let r2 = UdpSocket::bind("127.0.0.1:0").unwrap();
@@ -133,11 +138,14 @@ fn catalog_lists_actual_regional_service_endpoints_and_client_probes_them() {
     socket
         .set_read_timeout(Some(Duration::from_secs(1)))
         .unwrap();
-    let hello = sign(&format!("SLR1 hello room-a 0 {}", hex(&[7; 16])), &[31; 32]);
+    let hello = sign(
+        &format!("SLR1 hello room-a 0 {}", hex(&[7; 16])),
+        &fixture(31),
+    );
     socket.send(hello.as_bytes()).unwrap();
     let mut buf = [0; 512];
     let n = socket.recv(&mut buf).unwrap();
-    let body = verify(std::str::from_utf8(&buf[..n]).unwrap(), &[31; 32]).unwrap();
+    let body = verify(std::str::from_utf8(&buf[..n]).unwrap(), &fixture(31)).unwrap();
     assert!(body.starts_with("SLR1 challenge room-a 0 "));
     let select = || {
         let output = Command::new(env!("CARGO_BIN_EXE_summerlink-directory"))
@@ -172,4 +180,10 @@ fn catalog_lists_actual_regional_service_endpoints_and_client_probes_them() {
         .unwrap();
     assert!(direct.status.success());
     assert!(String::from_utf8(direct.stdout).unwrap().starts_with(&ep2));
+}
+
+const fn fixture(seed: u8) -> [u8; 32] {
+    let mut key = [seed; 32];
+    key[31] = seed.wrapping_add(1);
+    key
 }

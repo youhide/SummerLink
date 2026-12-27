@@ -7,6 +7,7 @@
 enum { RETRY_MS=250, TAG_HEX=64 };
 static const char digits[]="0123456789abcdef";
 static bool nonzero(const uint8_t *p,size_t n){uint8_t v=0;while(n--)v|=*p++;return v!=0;}
+static bool varied_key(const uint8_t *key){uint8_t v=0;for(unsigned i=1;i<SL_AUTH_KEY;i++)v|=key[i]^key[0];return v!=0;}
 static void hex(char *out,const uint8_t *p,size_t n){for(size_t i=0;i<n;i++){out[2*i]=digits[p[i]>>4];out[2*i+1]=digits[p[i]&15];}out[2*n]=0;}
 static int digit(char c){if(c>='0'&&c<='9')return c-'0';if(c>='a'&&c<='f')return c-'a'+10;return -1;}
 static bool unhex(const char *in,size_t chars,uint8_t *out,size_t n){
@@ -31,7 +32,7 @@ sl_result sl_relay_init(sl_relay *s,const sl_crypto *crypto,const char *room,uin
                         const uint8_t key[SL_AUTH_KEY],const uint8_t nonce[SL_AUTH_NONCE],uint64_t now){
     sl_relay_clear(s);
     if(!crypto||!crypto->hmac||!crypto->equal||!sl_relay_room(room)||!session||player>1||
-       !key||!nonce||!nonzero(key,SL_AUTH_KEY)||!nonzero(nonce,SL_AUTH_NONCE))return SL_BAD;
+       !key||!nonce||!varied_key(key)||!nonzero(nonce,SL_AUTH_NONCE))return SL_BAD;
     s->crypto=*crypto;strcpy(s->room,room);s->session=session;s->player=player;
     memcpy(s->key,key,SL_AUTH_KEY);memcpy(s->client,nonce,SL_AUTH_NONCE);
     s->phase=SL_RELAY_HELLO;s->started=s->last_time=s->next_retry=now;

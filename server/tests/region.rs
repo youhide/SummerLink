@@ -4,7 +4,7 @@ use summerlink_directory::region::{
 };
 use summerlink_directory::{hex, sign, verify};
 
-const KEYS: [[u8; 32]; 2] = [[11; 32], [12; 32]]; // public deterministic test fixtures
+const KEYS: [[u8; 32]; 2] = [fixture(11), fixture(12)]; // public deterministic test fixtures
 const SESSION: u64 = 0x0102030405060708;
 fn endpoint(role: usize) -> SocketAddr {
     format!("127.0.0.1:{}", 5000 + role).parse().unwrap()
@@ -250,17 +250,18 @@ fn challenge_source_binding_admission_expiry_and_budget() {
 #[test]
 fn finite_room_limit_and_invalid_packets_never_forward() {
     let mut r = make();
-    assert!(!r.provision(0, "other", SESSION, [[1; 32], [2; 32]]));
-    assert!(!r.provision(0, "other", SESSION + 1, [KEYS[0], [2; 32]]));
+    assert!(!r.provision(0, "weak-key", SESSION + 100, [[7; 32], fixture(2)]));
+    assert!(!r.provision(0, "other", SESSION, [fixture(1), fixture(2)]));
+    assert!(!r.provision(0, "other", SESSION + 1, [KEYS[0], fixture(2)]));
     for i in 1..MAX_ROOMS {
         assert!(r.provision(
             0,
             &format!("room-{i}"),
             SESSION + i as u64,
-            [[20 + i as u8; 32], [40 + i as u8; 32]]
+            [fixture(20 + i as u8), fixture(40 + i as u8)]
         ));
     }
-    assert!(!r.provision(0, "overflow", SESSION + 20, [[90; 32], [91; 32]]));
+    assert!(!r.provision(0, "overflow", SESSION + 20, [fixture(90), fixture(91)]));
     let valid = sign(&format!("SLR1 hello room 0 {}", hex(&[1; 16])), &KEYS[0]);
     let forged = sign(&format!("SLR1 hello room 0 {}", hex(&[1; 16])), &KEYS[1]);
     for packet in [
@@ -285,4 +286,10 @@ fn finite_room_limit_and_invalid_packets_never_forward() {
             || panic!("nonloopback")
         )
         .is_none());
+}
+
+const fn fixture(seed: u8) -> [u8; 32] {
+    let mut key = [seed; 32];
+    key[31] = seed.wrapping_add(1);
+    key
 }

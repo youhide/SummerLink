@@ -7,8 +7,8 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 use summerlink_directory::{hex, sign, unhex, verify};
-const GAME_KEY: [u8; 32] = [83; 32]; // test-only end-to-end key; never provided to region process
-const K: [[u8; 32]; 2] = [[51; 32], [52; 32]]; // test fixtures
+const GAME_KEY: [u8; 32] = fixture(83); // test-only end-to-end key; never provided to region process
+const K: [[u8; 32]; 2] = [fixture(51), fixture(52)]; // test fixtures
 const SESSION: u64 = 42;
 struct Proc(Child);
 impl Drop for Proc {
@@ -239,4 +239,10 @@ fn separate_processes_relay_only_allowed_packets_with_loss_and_reordering() {
         assert!(Instant::now() < deadline, "peer process timeout");
         std::thread::sleep(Duration::from_millis(20));
     }
+}
+
+const fn fixture(seed: u8) -> [u8; 32] {
+    let mut key = [seed; 32];
+    key[31] = seed.wrapping_add(1);
+    key
 }

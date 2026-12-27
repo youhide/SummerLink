@@ -70,7 +70,10 @@ impl Broker {
         let invite = random()?;
         // Fail closed on entropy failure or accidental duplicate material.
         let values = [id, host_key, guest_key, invite];
-        if values.contains(&[0; 32])
+        if !crate::varied_key(&host_key)
+            || !crate::varied_key(&guest_key)
+            || !crate::varied_key(&invite)
+            || values.contains(&[0; 32])
             || values
                 .iter()
                 .enumerate()

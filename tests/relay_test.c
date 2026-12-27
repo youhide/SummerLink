@@ -25,6 +25,8 @@ int main(void){
     for(unsigned i=0;i<32;i++)key[i]=(uint8_t)(i+1);
     memset(nonce,1,sizeof nonce);
     sl_relay s;uint8_t wire[SL_RELAY_MAX],inner[SL_AUTH_MAX];size_t n,len;char text[400];
+    uint8_t weak[32];memset(weak,7,sizeof weak);
+    assert(sl_relay_init(&s,&test_crypto,"room-a",42,0,weak,nonce,0)==SL_BAD&&s.phase==SL_RELAY_FAILED);
     assert(sl_relay_init(&s,&test_crypto,"room-a",42,0,key,nonce,0)==SL_OK);
     assert(sl_relay_tick(&s,0,wire,&n)==SL_OK&&n>65);
     assert(sl_relay_tick(&s,249,wire,&n)==SL_WAIT&&!n);

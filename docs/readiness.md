@@ -2,12 +2,25 @@
 
 SummerLink has a coherent offline-verified cooperative multiplayer path, from the original N64 demo through a SummerCart64 bridge and authenticated LAN input exchange. This document records what can be checked locally and what still requires hardware-specific validation. It is not a release claim or permission to connect an arbitrary board.
 
-## Offline gate
+## One-command Linux preflight
 
-- Install a C11 compiler, Make and OpenSSL development headers/library on Linux.
-- Run `make check` from the repository. It performs the eleven portable test suites and ASan/UBSan with local UDP sockets, without a CI service or hardware. If a traced sandbox cannot run LeakSanitizer, use `ASAN_OPTIONS=detect_leaks=0 make check` there; ordinary Linux runs may leave leak detection enabled.
-- Optionally run the [cross-library HMAC interoperability test](authentication.md#reproducible-validation) against the official pinned Mbed TLS source.
-- Build [ESP-IDF firmware](firmware.md) from the same revision as the [original cooperative game](cooperative-game.md). The current protocol pair is **SL02 / SLN3**, displayed in the enabled firmware’s UART setup and the original demo HUD. Old SL01/SLN2 packets are rejected with no fallback. The default firmware does not start USB host or Wi-Fi.
+From the repository root, with a C11 compiler, Make, OpenSSL development headers/library and a recent Rust toolchain with Cargo, rustfmt and Clippy:
+
+```sh
+sh scripts/preflight.sh
+```
+
+This runs all portable normal/sanitized C suites, Rust format/Clippy/tests, and the generated UART/C-auth and separate-process game interoperability regressions. No CI account, serial connection or firmware flashing is used. To include all four official firmware configurations, activate the reviewed ESP-IDF v5.4.2 environment and run:
+
+```sh
+PREFLIGHT_IDF=1 sh scripts/preflight.sh
+```
+
+The command builds disabled, probe-only, direct-only and relay-enabled images in a new ignored local build directory and checks generated feature flags, RAM-only Wi-Fi configuration and main-task stack allowance. The final offline pass produced 204,960 / 281,728 / 838,144 / 838,240-byte images respectively with the pinned official toolchain. It never flashes or deploys. For optional native cross-library HMAC verification, provide `MBEDTLS_INCLUDE` and `MBEDTLS_LIB` from the pinned official Mbed TLS source; the preflight runs both game and relay verification with those paths.
+
+## Offline evidence
+
+The portable command performs eleven C suites in both normal and ASan/UBSan configurations. In a traced sandbox that cannot run LeakSanitizer, use `ASAN_OPTIONS=detect_leaks=0 sh scripts/preflight.sh`; ordinary Linux runs should leave leak detection enabled. Build firmware from the same revision as the [original cooperative game](cooperative-game.md): SL02/SLN3 is the current pair, without legacy fallback.
 
 | Area | Offline evidence |
 |---|---|
@@ -18,6 +31,13 @@ SummerLink has a coherent offline-verified cooperative multiplayer path, from th
 | Toolchains | Official ESP-IDF and original N64 demo cross-builds; no physical execution |
 
 The independent [community directory](../server/README.md) can also be built and tested with Cargo on Linux. The [opt-in private regional listener](../server/private-lan.md) has native address-policy coverage; private-interface and physical execution remain unverified. [Paired provisioning](../server/pair.md) generates owner-private UART streams checked by the actual portable firmware parser and game-auth implementation. Its authenticated registration, lease, local room creation and invitation, regional room admission, restricted relay, host adapter/portable SLR1 interoperability and measured discovery tests run on loopback only; it is not required for the firmware or game.
+
+## Final pre-hardware integration boundaries
+
+- Role keys and game keys are independent. Static regional rooms, the owner broker, host adapter and C firmware reject degenerate all-equal role keys; a fresh CSPRNG key is still mandatory.
+- Room create/join and paired provisioning stage and sync complete private credential and UART streams before publishing final names; interrupted writes do not create empty or partial final streams. The local owner must still explicitly confirm START.
+- Inner SLN3 authentication/replay, outer SLR1 admission/replay, absolute room/invite expiration, source binding, private address policy, malformed data, queue/room limits and generated UART compatibility have dedicated native tests.
+- Actual private-NIC bind, interface/route changes while traffic flows, and private-source enforcement on a real reviewed Linux LAN remain unverified. The isolated test environment has loopback only; synthetic interface/route records and live loopback processes are not a substitute for this gate.
 
 ## Physical prerequisites (not yet verified)
 

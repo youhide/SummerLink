@@ -116,6 +116,21 @@ fn generated_private_pair_is_consumed_by_real_firmware_parser_and_game_auth() {
         .success()
             && !out1.exists()
     );
+    // Reproduce interrupted writes with a zero OS file-size limit. The
+    // process may terminate via SIGXFSZ; neither public final path may exist.
+    let limited = Command::new("sh")
+        .args([
+            "-c",
+            "ulimit -f 0; exec \"$@\"",
+            "sh",
+            env!("CARGO_BIN_EXE_summerlink-directory"),
+            "provision-pair",
+        ])
+        .args([&host, &guest, &wifi0, &wifi1, &out0, &out1])
+        .output()
+        .unwrap();
+    assert!(!limited.status.success());
+    assert!(!out0.exists() && !out1.exists());
     // Role files may be supplied in either order; output is always role order.
     let accepted = run(&[&guest, &host, &wifi0, &wifi1, &out0, &out1]);
     assert!(accepted.status.success() && accepted.stdout.is_empty() && accepted.stderr.is_empty());

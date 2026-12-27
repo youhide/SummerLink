@@ -32,11 +32,11 @@
 
 ## Developer setup
 
-Linux, a C11 compiler, Make and OpenSSL development headers/library (libcrypto) are required for portable tests:
+Linux, a C11 compiler, Make, OpenSSL development headers/library (libcrypto), and a Rust toolchain with Cargo, rustfmt and Clippy are required for the complete portable preflight:
 
 ```sh
-make check
-# Optional cross-library authentication verification: see authentication.md
+sh scripts/preflight.sh
+# Optional official firmware build checks: PREFLIGHT_IDF=1 sh scripts/preflight.sh
 ```
 
 - [Community network services](server/README.md)

@@ -212,58 +212,97 @@ fn credential(fields: &[&str], role: u8) -> io::Result<String> {
     ))
 }
 pub fn create(path: &Path, role_file: &Path, invite_file: &Path) -> io::Result<()> {
-    let mut role = reserve(role_file)?;
-    let mut invite = match reserve(invite_file) {
-        Ok(f) => f,
-        Err(e) => {
-            let _ = fs::remove_file(role_file);
-            return Err(e);
-        }
-    };
-    let result = (|| {
-        let response = exchange(path, "SLB1 create")?;
-        let f: Vec<_> = response.split(' ').collect();
-        if f.len() != 8 || f[0] != "SLB1" || f[1] != "created" || unhex::<32>(f[6]).is_none() {
-            return Err(invalid());
-        }
-        let record = credential(&f, 0)?;
-        role.write_all(record.as_bytes())?;
-        invite.write_all(format!("{} {}\n", f[2], f[6]).as_bytes())?;
-        role.sync_all()?;
-        invite.sync_all()
-    })();
-    if result.is_err() {
-        drop(role);
-        drop(invite);
-        let _ = fs::remove_file(role_file);
-        let _ = fs::remove_file(invite_file);
+    let role_file = new_output(role_file)?;
+    let invite_file = new_output(invite_file)?;
+    if role_file == invite_file {
+        return Err(invalid());
     }
-    result
+    let response = exchange(path, "SLB1 create")?;
+    let f: Vec<_> = response.split(' ').collect();
+    if f.len() != 8 || f[0] != "SLB1" || f[1] != "created" || unhex::<32>(f[6]).is_none() {
+        return Err(invalid());
+    }
+    let role = credential(&f, 0)?;
+    let invitation = format!("{} {}\n", f[2], f[6]);
+    publish_private_pair([role_file, invite_file], [&role, &invitation])
 }
 pub fn join(path: &Path, invite_file: &Path, role_file: &Path) -> io::Result<()> {
-    let m = fs::symlink_metadata(invite_file)?;
-    let input = read_private(invite_file, m.uid(), 128)?;
+    let meta = fs::symlink_metadata(invite_file)?;
+    let input = read_private(invite_file, meta.uid(), 128)?;
     let f: Vec<_> = input.trim_end_matches('\n').split(' ').collect();
     if f.len() != 2 || unhex::<8>(f[0]).is_none() || unhex::<32>(f[1]).is_none() {
         return Err(invalid());
     }
-    let mut role = reserve(role_file)?;
-    let result = (|| {
-        let response = exchange(path, &format!("SLB1 join {} {}", f[0], f[1]))?;
-        let r: Vec<_> = response.split(' ').collect();
-        if r.len() != 7 || r[0] != "SLB1" || r[1] != "joined" || r[2] != f[0] {
-            return Err(invalid());
-        }
-        role.write_all(credential(&r, 1)?.as_bytes())?;
-        role.sync_all()
-    })();
-    if result.is_err() {
-        drop(role);
-        let _ = fs::remove_file(role_file);
+    // Refuse existing output before consuming a one-time invitation.
+    let role_file = new_output(role_file)?;
+    let response = exchange(path, &format!("SLB1 join {} {}", f[0], f[1]))?;
+    let r: Vec<_> = response.split(' ').collect();
+    if r.len() != 7 || r[0] != "SLB1" || r[1] != "joined" || r[2] != f[0] {
+        return Err(invalid());
     }
-    result
+    let record = credential(&r, 1)?;
+    let staged = stage_private_file(&role_file, &record)?;
+    fs::hard_link(&staged.path, &role_file)
 }
-
+/// Stage complete, synced credentials in the destination filesystem before
+/// publishing any final pathname. A killed writer can leave an owner-private
+/// temporary file, but never an empty/truncated published UART file.
+struct StagedPrivateFile {
+    path: PathBuf,
+}
+impl Drop for StagedPrivateFile {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.path);
+    }
+}
+fn stage_private_file(destination: &Path, contents: &str) -> io::Result<StagedPrivateFile> {
+    let parent = destination.parent().ok_or_else(invalid)?;
+    let path = parent.join(format!(".summerlink-pair-{}.tmp", hex(&random::<16>()?)));
+    let mut file = reserve(&path)?;
+    let staged = StagedPrivateFile { path };
+    file.write_all(contents.as_bytes())?;
+    file.sync_all()?;
+    Ok(staged)
+}
+fn remove_if_same_file(destination: &Path, staged: &Path) {
+    if let (Ok(a), Ok(b)) = (
+        fs::symlink_metadata(destination),
+        fs::symlink_metadata(staged),
+    ) {
+        if a.dev() == b.dev() && a.ino() == b.ino() {
+            let _ = fs::remove_file(destination);
+        }
+    }
+}
+fn new_output(path: &Path) -> io::Result<PathBuf> {
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let (parent, _) = private_directory(parent)?;
+    let dest = parent.join(path.file_name().ok_or_else(invalid)?);
+    match fs::symlink_metadata(&dest) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(dest),
+        Ok(_) => Err(io::Error::new(
+            io::ErrorKind::AlreadyExists,
+            "private output already exists",
+        )),
+        Err(e) => Err(e),
+    }
+}
+fn publish_private_pair(output_files: [PathBuf; 2], contents: [&str; 2]) -> io::Result<()> {
+    if output_files[0] == output_files[1] {
+        return Err(invalid());
+    }
+    let a = stage_private_file(&output_files[0], contents[0])?;
+    let b = stage_private_file(&output_files[1], contents[1])?;
+    fs::hard_link(&a.path, &output_files[0])?;
+    if let Err(e) = fs::hard_link(&b.path, &output_files[1]) {
+        remove_if_same_file(&output_files[0], &a.path);
+        return Err(e);
+    }
+    Ok(())
+}
 /// Prepare two private UART files. Read and validate first, then reserve both
 /// output paths. The actual local user must still authorize START on device.
 pub fn provision_pair(
@@ -286,36 +325,6 @@ pub fn provision_pair(
         WifiFields::parse(&read(wifi_files[1], 128)?).map_err(err)?,
     ];
     let bundle = build_pair(a, b, wifi, || random().ok()).map_err(err)?;
-    // Require owner-private destination directories too; no world-readable
-    // filename discovery and no symlink final output through create_new.
-    let normalize = |path: &Path| -> io::Result<PathBuf> {
-        let parent = path
-            .parent()
-            .filter(|p| !p.as_os_str().is_empty())
-            .unwrap_or(Path::new("."));
-        let (parent, _) = private_directory(parent)?;
-        Ok(parent.join(path.file_name().ok_or_else(invalid)?))
-    };
-    let output_files = [normalize(output_files[0])?, normalize(output_files[1])?];
-    let mut a = reserve(&output_files[0])?;
-    let mut b = match reserve(&output_files[1]) {
-        Ok(f) => f,
-        Err(e) => {
-            let _ = fs::remove_file(&output_files[0]);
-            return Err(e);
-        }
-    };
-    let result = (|| {
-        a.write_all(bundle[0].as_bytes())?;
-        b.write_all(bundle[1].as_bytes())?;
-        a.sync_all()?;
-        b.sync_all()
-    })();
-    if result.is_err() {
-        drop(a);
-        drop(b);
-        let _ = fs::remove_file(&output_files[0]);
-        let _ = fs::remove_file(&output_files[1]);
-    }
-    result
+    let output_files = [new_output(output_files[0])?, new_output(output_files[1])?];
+    publish_private_pair(output_files, [&bundle[0], &bundle[1]])
 }

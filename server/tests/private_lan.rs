@@ -9,7 +9,7 @@ use summerlink_directory::{
 fn a(s: &str) -> SocketAddr {
     s.parse().unwrap()
 }
-const KEY: [[u8; 32]; 2] = [[13; 32], [14; 32]]; // public test fixture
+const KEY: [[u8; 32]; 2] = [fixture(13), fixture(14)]; // public test fixture
 fn policy() -> PrivateSubnet {
     PrivateSubnet::new(a("192.168.5.10:46001"), 24).unwrap()
 }
@@ -185,7 +185,7 @@ fn private_ingress_cap_and_broker_credentials_remain_bounded() {
     let mut entropy = 1;
     let response = b
         .handle(0, &mut r, p.bind(), b"SLB1 create", || {
-            let out = [entropy; 32];
+            let out = fixture(entropy);
             entropy += 1;
             Some(out)
         })
@@ -242,4 +242,10 @@ fn cli_rejects_nonprivate_wildcard_and_unverified_interface_before_bind() {
             "did not reject bind/interface policy before config"
         );
     }
+}
+
+const fn fixture(seed: u8) -> [u8; 32] {
+    let mut key = [seed; 32];
+    key[31] = seed.wrapping_add(1);
+    key
 }

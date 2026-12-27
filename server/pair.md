@@ -45,7 +45,7 @@ summerlink-directory provision-pair \
   "$HOME/.summerlink-local/uart1.local"
 ```
 
-For the same Wi-Fi settings, provide `wifi0.local` as both Wi-Fi input paths. The command reads only private regular files, rejects symbolic-link inputs, requires owner-private output directories, and creates new mode-0600 output files. It refuses existing files rather than replacing them. No keys, SSIDs, passwords or output contents are printed. If generation or writing fails, newly created output files are removed.
+For the same Wi-Fi settings, provide `wifi0.local` as both Wi-Fi input paths. The command reads only private regular files, rejects symbolic-link inputs, requires owner-private output directories, and creates new mode-0600 output files. It refuses existing files rather than replacing them. No keys, SSIDs, passwords or output contents are printed. Both streams are fully written and synced to owner-private staging files before either final filename is published. A normal failure removes anything newly published by the command. An abrupt process termination can leave a private staging file or one complete output, never a truncated published stream. Use the files only after a successful command and confirm both exist; discard an interrupted pair and create a fresh room.
 
 Each output contains exactly 11 lines in firmware prompt order: RELAY, SSID, passphrase, private regional IPv4, local port, regional port, role, game session, independent shared game key, room ID and that player's regional role key. The helper never appends START. Both cooperating N64 games still need the matching session identifier and complementary roles. The firmware independently verifies that the regional host is a different unicast address on its directly connected private subnet.
 
@@ -66,6 +66,6 @@ cargo test --locked --test pair
 cargo test --locked --test pair_process
 ```
 
-The native tests verify matching room/session/endpoint/roles, separate keys, strict Wi-Fi field limits, and exact UART field order. The process test generates real random regional role credentials through the broker with a synthetic private subnet, runs the CLI using private files, verifies mode-0600 outputs, rejects overwrites, insecure inputs/output directories and symbolic-link inputs, and checks that no credentials are printed.
+The native tests verify matching room/session/endpoint/roles, separate keys, strict Wi-Fi field limits, and exact UART field order. The process test generates real random regional role credentials through the broker with a synthetic private subnet, runs the CLI using private files, verifies mode-0600 outputs, rejects overwrites, insecure inputs/output directories and symbolic-link inputs, verifies interrupted writes with an OS file-size limit cannot publish empty UART files, and checks that no credentials are printed.
 
 The generated streams are then consumed by the existing C firmware setup parser. The test proves that the parser remains at the explicit confirmation step, authorizes START only inside the host simulation, initializes independent SLR1 credentials, performs mutual SLN3 game authentication with the generated shared key, and rejects forged and replayed game packets. Repeated generation produces a different game key. No device, actual private interface or real network credentials are involved.
