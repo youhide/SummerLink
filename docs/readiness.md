@@ -5,7 +5,7 @@ SummerLink has a coherent offline-verified cooperative multiplayer path, from th
 ## Offline gate
 
 - Install a C11 compiler, Make and OpenSSL development headers/library on Linux.
-- Run `make check` from the repository. It performs the ten portable test suites and ASan/UBSan with local UDP sockets, without a CI service or hardware. If a traced sandbox cannot run LeakSanitizer, use `ASAN_OPTIONS=detect_leaks=0 make check` there; ordinary Linux runs may leave leak detection enabled.
+- Run `make check` from the repository. It performs the eleven portable test suites and ASan/UBSan with local UDP sockets, without a CI service or hardware. If a traced sandbox cannot run LeakSanitizer, use `ASAN_OPTIONS=detect_leaks=0 make check` there; ordinary Linux runs may leave leak detection enabled.
 - Optionally run the [cross-library HMAC interoperability test](authentication.md#reproducible-validation) against the official pinned Mbed TLS source.
 - Build [ESP-IDF firmware](firmware.md) from the same revision as the [original cooperative game](cooperative-game.md). The current protocol pair is **SL02 / SLN3**, displayed in the enabled firmware’s UART setup and the original demo HUD. Old SL01/SLN2 packets are rejected with no fallback. The default firmware does not start USB host or Wi-Fi.
 
@@ -17,7 +17,7 @@ SummerLink has a coherent offline-verified cooperative multiplayer path, from th
 | Local provisioning | Bounded parser, no build-time credentials/key, local START/abort/restart, private subnet restrictions and clearing tests |
 | Toolchains | Official ESP-IDF and original N64 demo cross-builds; no physical execution |
 
-The independent [community directory](../server/README.md) can also be built and tested with Cargo on Linux. Its authenticated registration, lease, local room creation and invitation, regional room admission, restricted relay, host adapter interoperability and measured discovery tests run on loopback only; it is not required for the firmware or game.
+The independent [community directory](../server/README.md) can also be built and tested with Cargo on Linux. Its authenticated registration, lease, local room creation and invitation, regional room admission, restricted relay, host adapter/portable SLR1 interoperability and measured discovery tests run on loopback only; it is not required for the firmware or game.
 
 ## Physical prerequisites (not yet verified)
 

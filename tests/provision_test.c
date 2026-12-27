@@ -126,4 +126,29 @@ static void fuzz(void) {
     }
     printf("Randomized setup streams: 512; control aborts: %u; bounded field parser and zeroization checked\n",aborted);
 }
-int main(void){fields();aborts();subnet();fuzz();puts("PASS");return 0;}
+static void relay_mode(void){
+    sl_setup s;sl_runtime_config cfg;
+    sl_setup_init_mode(&s,true,true,0);assert(s.field==SL_SETUP_MODE);
+    assert(line(&s,"AUTO",1)==SL_SETUP_INVALID);
+    assert(line(&s,"DIRECT",1)==SL_SETUP_ADVANCE);valid(&s,1);
+    assert(line(&s,"RESTART",2)==SL_SETUP_RESTART&&s.field==SL_SETUP_MODE);
+    assert(line(&s,"RELAY",2)==SL_SETUP_ADVANCE);
+    assert(line(&s,"Local WiFi",2)==SL_SETUP_ADVANCE);
+    assert(line(&s,"pass word!",2)==SL_SETUP_ADVANCE);
+    assert(line(&s,"192.168.20.42",2)==SL_SETUP_ADVANCE);
+    assert(line(&s,"",2)==SL_SETUP_ADVANCE);
+    assert(line(&s,"42465",2)==SL_SETUP_ADVANCE);
+    assert(line(&s,"1",2)==SL_SETUP_ADVANCE);
+    assert(line(&s,"0xabcdef1234567890",2)==SL_SETUP_ADVANCE);
+    assert(line(&s,fixture_key,2)==SL_SETUP_ADVANCE&&s.field==SL_SETUP_ROOM);
+    assert(line(&s,"-invalid",2)==SL_SETUP_INVALID);
+    assert(line(&s,"room too long",2)==SL_SETUP_INVALID);
+    assert(line(&s,"room-a",2)==SL_SETUP_ADVANCE&&s.field==SL_SETUP_RELAY_SECRET);
+    assert(line(&s,fixture_key,2)==SL_SETUP_INVALID&&zero(s.config.relay_secret,32));
+    const char relay_key[]="202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f";
+    assert(line(&s,relay_key,2)==SL_SETUP_ADVANCE&&s.field==SL_SETUP_CONFIRM);
+    assert(line(&s,"START",2)==SL_SETUP_AUTHORIZED&&sl_setup_take(&s,&cfg));
+    assert(cfg.relay&&strcmp(cfg.room,"room-a")==0&&cfg.relay_secret[0]==0x20&&cfg.secret[0]==1);
+    sl_secure_clear(&cfg,sizeof cfg);assert(zero(&s.config,sizeof s.config));
+}
+int main(void){fields();aborts();subnet();fuzz();relay_mode();puts("PASS");return 0;}

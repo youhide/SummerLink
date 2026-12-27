@@ -12,7 +12,7 @@ idf.py set-target esp32s3
 idf.py build
 ```
 
-The default config disables both USB host and LAN. **Review the board's USB host role and power design before enabling anything on a real device.** Verify the external VBUS source/current limit, isolation and reverse-current protection. Use UART logging rather than assuming the shared USB PHY can simultaneously act as host and USB serial/JTAG.
+The default config disables USB host, LAN and the optional regional transport. **Review the board's USB host role and power design before enabling anything on a real device.** Verify the external VBUS source/current limit, isolation and reverse-current protection. Use UART logging rather than assuming the shared USB PHY can simultaneously act as host and USB serial/JTAG.
 
 The enabled paths can be cross-built without running or flashing them:
 
@@ -20,10 +20,11 @@ The enabled paths can be cross-built without running or flashing them:
 idf.py -B build-lan menuconfig
 # SummerLink > Enable locally authorized USB host on a reviewed board
 # SummerLink > Enable locally provisioned trusted-LAN multiplayer
+# Optional: SummerLink > Enable optional regional relay development mode
 idf.py -B build-lan build
 ```
 
-Leave the second option off for a read-only identity and version probe. Even an enabled build requires an explicit local UART START. Network settings are not build settings or compiled into firmware.
+Leave the LAN option off for a read-only identity and version probe. Leave the regional option off for ordinary direct LAN play; the optional mode is [compile-tested preparation](relay-mode.md) and currently has no private-network server counterpart. Even an enabled build requires an explicit local UART START. Network settings are not build settings or compiled into firmware.
 
 Follow the [local provisioning guide](local-setup.md) for the runtime UART prompts and abort/restart behavior, and the [board review guide](hardware.md) before connecting a physical device. Build matching SL02/SLN3 firmware and game versions; there is no legacy fallback. Use matching explicit session values, a fresh shared 256-bit key entered locally, and complementary player roles with the original N64 demo. Only a private peer on the actual directly connected subnet may arm LAN; no Internet or untrusted-network support is implied.
 
@@ -41,7 +42,7 @@ On local abort, network disconnect or protocol fault, no new commands are sent. 
 
 ## Build verification
 
-The LAN-enabled firmware and the default disabled firmware cross-build against pinned ESP-IDF v5.4.2 source commit `f5c3654a1c2d2a01f7f67def7a0dc48e691f63c0` using official Xtensa GCC 14.2.0 (`esp-14.2.0_20241119`, SDK archive SHA-256 verified). The enabled image has no player, peer, credential or shared key configuration compiled into it and supports both runtime roles. The enabled authenticated LAN image is 833,360 bytes; the separately cross-built UART-authorized probe-only image is 281,088 bytes and the default-disabled image is 204,944 bytes. The generated LAN sdkconfig contains only USB/LAN feature flags for SummerLink, and a binary string check found none of the former development-build SSID/password/address markers. No device was flashed or connected, and no binary is published. Debug ROM ELF symbols were not installed in this minimal build; the resulting GDB-init warning did not affect compilation/linking.
+The LAN-enabled firmware and the default disabled firmware cross-build against pinned ESP-IDF v5.4.2 source commit `f5c3654a1c2d2a01f7f67def7a0dc48e691f63c0` using official Xtensa GCC 14.2.0 (`esp-14.2.0_20241119`, SDK archive SHA-256 verified). The enabled image has no player, peer, credential or shared key configuration compiled into it and supports both runtime roles. The current direct-only LAN build is 838,112 bytes; the earlier UART-authorized probe-only build was 281,088 bytes. The current default-disabled image is 204,960 bytes. The relay-enabled image cross-build is 838,208 bytes (20% of the app partition remains free), includes a 6 KiB main-task stack allowance, and its generated sdkconfig contains only the USB/LAN/relay feature flags for SummerLink. A binary string check found none of the portable provisioning test SSID/passphrase/address/key fixtures. No device was flashed or connected, and no binary is published. Debug ROM ELF symbols were not installed in this minimal build; the resulting GDB-init warning did not affect compilation/linking.
 
 ## Troubleshooting
 
@@ -52,7 +53,7 @@ The LAN-enabled firmware and the default disabled firmware cross-build against p
 | Probe timeout or wrong identity | Stop; check DTR/DSR and request completion. Application messaging stays disabled. |
 | Waiting for local game | Confirm the cooperating demo session and player, not a retail game. |
 | Waiting for authenticated peer | Confirm the fresh shared key, session ID, complementary roles and local peer addressing privately; do not expose the key. |
-| Waiting for network input | Confirm the local runtime provisioned peer IPv4/ports, player/session and directly connected private subnet. LAN UDP is not authenticated and may be lost. |
+| Waiting for network input | Confirm the local runtime provisioned peer IPv4/ports, player/session and directly connected private subnet. SLN3 authenticates game traffic, but UDP may be lost and is not encrypted. |
 | Fault/timeout/disconnect | Reconcile the session and start a fresh explicit game/bridge session; do not replay uncertain application effects. |
 
 Official APIs: [ESP32-S3 USB Host](https://docs.espressif.com/projects/esp-idf/en/v5.4.2/esp32s3/api-reference/peripherals/usb_host.html), [Wi-Fi driver](https://docs.espressif.com/projects/esp-idf/en/v5.4.2/esp32s3/api-reference/network/esp_wifi.html), [lwIP](https://docs.espressif.com/projects/esp-idf/en/v5.4.2/esp32s3/api-guides/lwip.html).

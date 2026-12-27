@@ -27,6 +27,8 @@ test:
 	$(BUILD)/auth-test
 	$(CC) $(CFLAGS) -Isrc src/summerlink.c src/session.c src/game.c src/lan.c tests/progress_test.c -o $(BUILD)/progress-test
 	$(BUILD)/progress-test
+	$(CC) $(CFLAGS) -Isrc src/relay.c src/provision.c tests/crypto_openssl.c tests/relay_test.c $(CRYPTO_LIBS) -o $(BUILD)/relay-test
+	$(BUILD)/relay-test
 sanitize:
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(SANITIZE) -Isrc src/summerlink.c tests/test.c -o $(BUILD)/sanitize
@@ -49,6 +51,8 @@ sanitize:
 	$(BUILD)/auth-sanitize
 	$(CC) $(CFLAGS) $(SANITIZE) -Isrc src/summerlink.c src/session.c src/game.c src/lan.c tests/progress_test.c -o $(BUILD)/progress-sanitize
 	$(BUILD)/progress-sanitize
+	$(CC) $(CFLAGS) $(SANITIZE) -Isrc src/relay.c src/provision.c tests/crypto_openssl.c tests/relay_test.c $(CRYPTO_LIBS) -o $(BUILD)/relay-sanitize
+	$(BUILD)/relay-sanitize
 test-crypto:
 	@test -n "$(MBEDTLS_INCLUDE)" && test -n "$(MBEDTLS_LIB)" || { echo "Set MBEDTLS_INCLUDE and MBEDTLS_LIB to official Mbed TLS headers and libmbedcrypto"; exit 1; }
 	mkdir -p $(BUILD)

@@ -35,9 +35,11 @@ fn run(args: &[&str]) -> Output {
         .output()
         .unwrap()
 }
-#[test]
-fn broker_credentials_admit_host_proxies_and_real_c_game_peers() {
-    let dir = std::env::temp_dir().join(format!("summerlink-client-test-{}", std::process::id()));
+fn run_peer_path(native: bool) {
+    let dir = std::env::temp_dir().join(format!(
+        "summerlink-client-test-{}-{native}",
+        std::process::id()
+    ));
     DirBuilder::new().mode(0o700).create(&dir).unwrap();
     let scratch = Scratch(dir);
     let cfg = scratch.0.join("empty.local");
@@ -86,29 +88,37 @@ fn broker_credentials_admit_host_proxies_and_real_c_game_peers() {
     // Session identifier is public metadata; admission keys stay in private files.
     let record = fs::read_to_string(&host).unwrap();
     let session = record.split_whitespace().nth(3).unwrap();
-    let peers: Vec<_> = [&host, &guest]
-        .iter()
-        .enumerate()
-        .map(|(role, path)| {
-            Proc(
-                Command::new(env!("CARGO_BIN_EXE_summerlink-directory"))
-                    .args([
-                        "relay-peer",
-                        path.to_str().unwrap(),
-                        &endpoints[1 + role].to_string(),
-                        &endpoints[3 + role].to_string(),
-                    ])
-                    .stdin(Stdio::null())
-                    .stdout(Stdio::null())
-                    .spawn()
-                    .unwrap(),
-            )
-        })
-        .collect();
+    let peers: Vec<_> = if native {
+        Vec::new()
+    } else {
+        [&host, &guest]
+            .iter()
+            .enumerate()
+            .map(|(role, path)| {
+                Proc(
+                    Command::new(env!("CARGO_BIN_EXE_summerlink-directory"))
+                        .args([
+                            "relay-peer",
+                            path.to_str().unwrap(),
+                            &endpoints[1 + role].to_string(),
+                            &endpoints[3 + role].to_string(),
+                        ])
+                        .stdin(Stdio::null())
+                        .stdout(Stdio::null())
+                        .spawn()
+                        .unwrap(),
+                )
+            })
+            .collect()
+    };
     // Build the existing C authentication implementation, not a Rust clone.
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let binary = scratch.0.join("game-peer");
-    let status = Command::new("cc")
+    let mut compiler = Command::new("cc");
+    if native {
+        compiler.args(["-DSL_TEST_NATIVE_RELAY", "src/relay.c"]);
+    }
+    let status = compiler
         .current_dir(root)
         .args([
             "-std=c11",
@@ -133,18 +143,23 @@ fn broker_credentials_admit_host_proxies_and_real_c_game_peers() {
     assert!(status.success());
     let mut games: Vec<_> = (0..2)
         .map(|role| {
-            Proc(
-                Command::new(&binary)
-                    .args([
-                        role.to_string(),
-                        endpoints[3 + role].port().to_string(),
-                        endpoints[1 + role].port().to_string(),
-                        session.into(),
-                    ])
-                    .stdout(Stdio::piped())
-                    .spawn()
-                    .unwrap(),
-            )
+            let mut game = Command::new(&binary);
+            game.args([
+                role.to_string(),
+                endpoints[3 + role].port().to_string(),
+                (if native {
+                    endpoints[0]
+                } else {
+                    endpoints[1 + role]
+                })
+                .port()
+                .to_string(),
+                session.into(),
+            ]);
+            if native {
+                game.arg([&host, &guest][role]);
+            }
+            Proc(game.stdout(Stdio::piped()).spawn().unwrap())
         })
         .collect();
     let deadline = Instant::now() + Duration::from_secs(15);
@@ -172,4 +187,13 @@ fn broker_credentials_admit_host_proxies_and_real_c_game_peers() {
         std::thread::sleep(Duration::from_millis(20));
     }
     drop(peers);
+}
+
+#[test]
+fn broker_credentials_admit_host_proxies_and_real_c_game_peers() {
+    run_peer_path(false);
+}
+#[test]
+fn broker_credentials_admit_native_c_relay_and_game_peers() {
+    run_peer_path(true);
 }

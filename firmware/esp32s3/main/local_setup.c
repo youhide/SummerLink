@@ -1,4 +1,5 @@
 #include "local_setup.h"
+#include "sdkconfig.h"
 #include <stdio.h>
 #include "driver/uart.h"
 #include "esp_timer.h"
@@ -25,14 +26,17 @@ bool sl_local_abort_requested(void) {
 static void prompt(sl_setup_field field,bool lan) {
     /* Fixed text only: never format a user-supplied field into the console. */
     switch(field) {
+    case SL_SETUP_MODE:printf("Transport DIRECT or RELAY: ");break;
     case SL_SETUP_SSID:printf("Wi-Fi SSID: ");break;
     case SL_SETUP_PASSWORD:printf("WPA2 passphrase (not echoed): ");break;
-    case SL_SETUP_PEER:printf("Peer private IPv4: ");break;
+    case SL_SETUP_PEER:printf("Peer or regional private IPv4: ");break;
     case SL_SETUP_LOCAL_PORT:printf("Local UDP port [42464]: ");break;
-    case SL_SETUP_PEER_PORT:printf("Peer UDP port [42464]: ");break;
+    case SL_SETUP_PEER_PORT:printf("Peer or regional UDP port [42464]: ");break;
     case SL_SETUP_PLAYER:printf("Local player 0 or 1: ");break;
     case SL_SETUP_SESSION:printf("Fresh nonzero game session (hex): ");break;
     case SL_SETUP_SECRET:printf("Fresh shared session key (64 hex digits; not echoed): ");break;
+    case SL_SETUP_ROOM:printf("Regional room identifier: ");break;
+    case SL_SETUP_RELAY_SECRET:printf("Separate regional role key (64 hex digits; not echoed): ");break;
     case SL_SETUP_CONFIRM:
         printf(lan?"Authorize local Wi-Fi and cartridge host session? ":"Authorize read-only cartridge host probe? ");
         printf("Type START, RESTART or ABORT: ");break;
@@ -56,7 +60,12 @@ bool sl_local_setup(bool enable_lan,sl_runtime_config *result) {
     }
     uart_ready=true;
     (void)uart_flush_input(UART_NUM_0);
-    sl_setup setup;sl_setup_init(&setup,enable_lan,(uint64_t)esp_timer_get_time()/1000u);
+    sl_setup setup;
+#if CONFIG_SUMMERLINK_ENABLE_RELAY
+    sl_setup_init_mode(&setup,enable_lan,true,(uint64_t)esp_timer_get_time()/1000u);
+#else
+    sl_setup_init(&setup,enable_lan,(uint64_t)esp_timer_get_time()/1000u);
+#endif
     printf("\nSummerLink " SL_PROTOCOL_LABEL " local setup (UART0, 115200 8N1).\n"
            "Turn off terminal local echo. Input is never echoed by this firmware.\n"
            "Control-C aborts; timeout is five minutes. No hardware host starts until START.\n");

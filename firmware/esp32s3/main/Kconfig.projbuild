@@ -17,4 +17,13 @@ config SUMMERLINK_ENABLE_LAN
         No Internet authorization or encryption. Do not expose the UDP port.
         SSID, password, peer address, ports, player and session are entered at
         runtime through UART0 and are not compiled into the firmware.
+config SUMMERLINK_ENABLE_RELAY
+    bool "Enable optional regional relay development mode"
+    depends on SUMMERLINK_ENABLE_LAN
+    default n
+    help
+        Explicit runtime DIRECT or RELAY selection. A regional endpoint must
+        be on the directly connected private subnet. This mode is not yet
+        validated with a physical console or network-enabled server.
+        Regional role key and game key are distinct RAM-only UART inputs.
 endmenu

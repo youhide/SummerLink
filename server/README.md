@@ -65,7 +65,7 @@ The list command shows unexpired node leases, configured regions, observed servi
 
 ## Regional rooms and relay
 
-The same executable now provides a separate `region` mode with pre-enrolled two-player rooms, authenticated peer endpoint discovery, and bounded forwarding of the existing SLN3 game datagrams. See [protocol, operator setup and local tests](regional.md). The firmware does not yet use this mode; games retain their own authentication keys and LAN play is unaffected.
+The same executable now provides a separate `region` mode with pre-enrolled two-player rooms, authenticated peer endpoint discovery, and bounded forwarding of the existing SLN3 game datagrams. See [protocol, operator setup and local tests](regional.md). The firmware has an optional compile-tested C regional transport mode; the present server remains loopback-only, so there is no physical private-network integration yet. Games retain independent authentication keys and ordinary LAN play is unaffected.
 
 ## Local room creation and join
 

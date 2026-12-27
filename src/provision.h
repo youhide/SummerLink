@@ -4,17 +4,18 @@
 
 /* RAM-only runtime configuration. No credential is a build setting. */
 typedef struct {
-    bool lan;
+    bool lan,relay;
     char ssid[33],password[64];
     uint32_t peer_ipv4; /* Host-order numeric IPv4 address. */
     uint16_t local_port,peer_port;
     uint8_t player;
     uint64_t session;
-    uint8_t secret[32];
+    uint8_t secret[32],relay_secret[32];
+    char room[17];
 } sl_runtime_config;
 typedef enum {
-    SL_SETUP_SSID,SL_SETUP_PASSWORD,SL_SETUP_PEER,SL_SETUP_LOCAL_PORT,
-    SL_SETUP_PEER_PORT,SL_SETUP_PLAYER,SL_SETUP_SESSION,SL_SETUP_SECRET,SL_SETUP_CONFIRM,
+    SL_SETUP_MODE,SL_SETUP_SSID,SL_SETUP_PASSWORD,SL_SETUP_PEER,SL_SETUP_LOCAL_PORT,
+    SL_SETUP_PEER_PORT,SL_SETUP_PLAYER,SL_SETUP_SESSION,SL_SETUP_SECRET,SL_SETUP_ROOM,SL_SETUP_RELAY_SECRET,SL_SETUP_CONFIRM,
     SL_SETUP_READY,SL_SETUP_ABORTED,SL_SETUP_CONSUMED
 } sl_setup_field;
 typedef enum {
@@ -27,10 +28,11 @@ typedef struct {
     uint64_t deadline,last_time;
     uint8_t line[65];
     size_t used;
-    bool invalid,skip_lf,lan;
+    bool invalid,skip_lf,lan,relay_enabled;
 } sl_setup;
 void sl_secure_clear(void *,size_t);
 void sl_setup_init(sl_setup *,bool lan,uint64_t now_ms);
+void sl_setup_init_mode(sl_setup *,bool lan,bool relay_enabled,uint64_t now_ms);
 sl_setup_event sl_setup_feed(sl_setup *,uint8_t byte,uint64_t now_ms);
 sl_setup_event sl_setup_tick(sl_setup *,uint64_t now_ms);
 bool sl_setup_take(sl_setup *,sl_runtime_config *);

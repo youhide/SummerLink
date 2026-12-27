@@ -8,20 +8,22 @@ The UART setup runs only when USB host support is explicitly enabled in the firm
 
 Use the board's independently verified UART0 bridge (not the native USB OTG port), with a serial terminal set to **115200 baud, 8 data bits, no parity, 1 stop bit, no flow control, local echo off**. The firmware prints fixed prompts and never prints or echoes entered values. Do not send real credentials to an issue, chat, build log or public repository.
 
-For a LAN-enabled firmware, enter one field per line:
+For a LAN-enabled firmware, enter one field per line. If the optional regional transport was enabled at build time, the first field is `DIRECT` or `RELAY`; a direct-only build starts with the SSID as usual.
 
 | Prompt | Accepted value |
 |---|---|
 | Wi-Fi SSID | 1–32 bytes, no control characters |
 | WPA2 passphrase | 8–63 printable ASCII bytes; not echoed |
-| Peer IPv4 | Numeric RFC1918 address: 10/8, 172.16/12 or 192.168/16 |
+| Peer or regional IPv4 | Numeric RFC1918 address: 10/8, 172.16/12 or 192.168/16 |
 | Local UDP port | 1024–65535, blank uses 42464 |
-| Peer UDP port | 1024–65535, blank uses 42464 |
+| Peer or regional UDP port | 1024–65535, blank uses 42464 |
 | Local player | Exactly 0 or 1 |
 | Fresh game session | Nonzero hexadecimal value, up to 16 digits (optional 0x prefix) |
 | Fresh shared session key | Exactly 64 hexadecimal digits from a cryptographic random generator; not echoed |
 
 The peer must also be a different unicast address on the same directly connected private subnet after DHCP. Network, broadcast, public/routed and self addresses cannot arm the socket. Use complementary player roles and peer/local ports on both bridges, with the same fresh session value configured in both cooperating games. Generate a fresh key privately (for example, with a local `openssl rand -hex 32` command in a terminal without capture), and share it securely out of band between the two bridges. Do not use an ordinary passphrase, a repeated key or a session ID as a substitute. The key authenticates LAN traffic; the session ID alone does not. See [authenticated LAN sessions](authentication.md).
+
+In optional RELAY mode, enter two additional fields after the independent game key: the regional room identifier (1–16 lowercase letters, digits or hyphens, not starting with a hyphen), and the distinct 64-digit regional role key. The room, role and session must match an issued regional credential, not the invitation token. Both keys must be different. The regional address must still be on the directly connected private subnet. This is a compile-tested path; the current regional server is loopback-only and cannot yet be reached by a physical bridge. See [regional mode](relay-mode.md).
 
 At the confirmation prompt:
 
@@ -36,8 +38,8 @@ After START, UART input is no longer parsed as configuration. Control-C or Contr
 
 Configuration state, password and shared-key entry buffers are volatile and explicitly cleared on cancel, restart, timeout or consumption. The runtime Wi-Fi configuration copies the credentials into the driver, clears the temporary station structure, disables Wi-Fi NVS configuration and selects RAM storage. The SDK may use NVS for unrelated radio calibration; the application never saves a network password or erases NVS automatically. Driver-managed serial and Wi-Fi RAM may temporarily contain copies; this is not protection against a physical RAM inspection.
 
-The shared key is used by the RAM-only HMAC session and cleared when the session stops. There are no credential or key Kconfig values, default passwords, startup files, or generated credential-bearing firmware artifacts. Setup messages contain fixed prompts only. Wi-Fi diagnostics are reduced and the application does not log the user-provided SSID, passphrase, peer address, session ID or shared key. A terminal with local echo or capture enabled could still record typed information; configure the terminal locally.
+The shared game key and optional regional role key are used in separate RAM-only HMAC sessions and explicitly cleared when the session stops. There are no credential or key Kconfig values, default passwords, startup files, or generated credential-bearing firmware artifacts. Setup messages contain fixed prompts only. Wi-Fi diagnostics are reduced and the application does not log the user-provided SSID, passphrase, peer address, session ID or shared key. A terminal with local echo or capture enabled could still record typed information; configure the terminal locally.
 
 ## Validation
 
-The portable parser is tested on Linux for field limits, overflow, backspace/CRLF, invalid control characters, decimal ports, hexadecimal counters, private IPv4 and subnet validation, exact 64-digit secret parsing, explicit START, abort/restart, timeout, one-time consumption and clearing. A deterministic randomized test processes 512 setup streams; 443 exercise control-character aborts, checking bounded state and clearing. UART and Wi-Fi behavior have not been tested on hardware.
+The portable parser is tested on Linux for field limits, overflow, backspace/CRLF, invalid control characters, decimal ports, hexadecimal counters, private IPv4 and subnet validation, exact 64-digit secret parsing, explicit mode selection, independent role key, explicit START, abort/restart, timeout, one-time consumption and clearing. A deterministic randomized test processes 512 setup streams; 443 exercise control-character aborts, checking bounded state and clearing. UART and Wi-Fi behavior have not been tested on hardware.

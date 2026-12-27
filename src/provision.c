@@ -13,12 +13,13 @@ void sl_setup_cancel(sl_setup *s) {
     clear_line(s);sl_secure_clear(&s->config,sizeof s->config);
     s->field=SL_SETUP_ABORTED;s->skip_lf=false;
 }
-void sl_setup_init(sl_setup *s,bool lan,uint64_t now) {
-    sl_secure_clear(s,sizeof *s);s->lan=lan;s->config.lan=lan;
-    s->last_time=now;s->field=lan?SL_SETUP_SSID:SL_SETUP_CONFIRM;
+void sl_setup_init_mode(sl_setup *s,bool lan,bool relay_enabled,uint64_t now) {
+    sl_secure_clear(s,sizeof *s);s->lan=lan;s->config.lan=lan;s->relay_enabled=lan&&relay_enabled;
+    s->last_time=now;s->field=lan?(s->relay_enabled?SL_SETUP_MODE:SL_SETUP_SSID):SL_SETUP_CONFIRM;
     if(UINT64_MAX-now<SETUP_LIMIT_MS)sl_setup_cancel(s);
     else s->deadline=now+SETUP_LIMIT_MS;
 }
+void sl_setup_init(sl_setup *s,bool lan,uint64_t now){sl_setup_init_mode(s,lan,false,now);}
 sl_setup_event sl_setup_tick(sl_setup *s,uint64_t now) {
     if(s->field==SL_SETUP_ABORTED)return SL_SETUP_ABORT;
     if(s->field==SL_SETUP_CONSUMED)return SL_SETUP_NONE;
@@ -103,6 +104,10 @@ static sl_setup_event finish(sl_setup *s,uint64_t now) {
     if(s->invalid){clear_line(s);return SL_SETUP_INVALID;}
     bool ok=false;sl_setup_field next=s->field;
     switch(s->field) {
+    case SL_SETUP_MODE:
+        if(s->used==6&&!memcmp(s->line,"DIRECT",6)){s->config.relay=false;ok=true;}
+        if(s->used==5&&!memcmp(s->line,"RELAY",5)){s->config.relay=true;ok=true;}
+        next=SL_SETUP_SSID;break;
     case SL_SETUP_SSID:
         if(s->used>=1 && s->used<=32) {
             memcpy(s->config.ssid,s->line,s->used);s->config.ssid[s->used]=0;
@@ -126,7 +131,18 @@ static sl_setup_event finish(sl_setup *s,uint64_t now) {
     case SL_SETUP_SESSION:
         ok=parse_session(s->line,s->used,&s->config.session);next=SL_SETUP_SECRET;break;
     case SL_SETUP_SECRET:
-        ok=parse_secret(s->line,s->used,s->config.secret);next=SL_SETUP_CONFIRM;break;
+        ok=parse_secret(s->line,s->used,s->config.secret);next=s->config.relay?SL_SETUP_ROOM:SL_SETUP_CONFIRM;break;
+    case SL_SETUP_ROOM:
+        if(s->used&&s->used<=16&&s->line[0]!='-'){
+            ok=true;
+            for(size_t i=0;i<s->used;i++){uint8_t c=s->line[i];if(!((c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='-'))ok=false;}
+            if(ok){memcpy(s->config.room,s->line,s->used);s->config.room[s->used]=0;}
+        }
+        next=SL_SETUP_RELAY_SECRET;break;
+    case SL_SETUP_RELAY_SECRET:
+        ok=parse_secret(s->line,s->used,s->config.relay_secret);
+        if(ok&&!memcmp(s->config.relay_secret,s->config.secret,32)){sl_secure_clear(s->config.relay_secret,32);ok=false;}
+        next=SL_SETUP_CONFIRM;break;
     case SL_SETUP_CONFIRM:
         if(s->used==5&&!memcmp(s->line,"START",5)) {
             clear_line(s);s->field=SL_SETUP_READY;return SL_SETUP_AUTHORIZED;
@@ -135,8 +151,8 @@ static sl_setup_event finish(sl_setup *s,uint64_t now) {
             sl_setup_cancel(s);return SL_SETUP_ABORT;
         }
         if(s->used==7&&!memcmp(s->line,"RESTART",7)) {
-            bool lan=s->lan;
-            sl_setup_init(s,lan,now);return SL_SETUP_RESTART;
+            bool lan=s->lan,relay_enabled=s->relay_enabled;
+            sl_setup_init_mode(s,lan,relay_enabled,now);return SL_SETUP_RESTART;
         }
         break;
     default:return SL_SETUP_NONE;

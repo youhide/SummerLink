@@ -26,7 +26,8 @@
 | Cooperating N64 game integration | Paced sampling, bounded SC64 service and both original demo cross-builds verified offline |
 | Community node directory | Local Rust authenticated leases on actual regional sockets, client discovery and measured UDP RTT |
 | Regional rooms and relay | Local Rust room creation and one-time invitations, authenticated admission, discovery and restricted SLN3 forwarding tested over UDP |
-| Regional host adapter | Linux SLR1 admission/relay interoperates with existing C SLN3 peers; firmware integration pending |
+| Regional host adapter | Linux Rust and portable C SLR1 clients interoperate with existing C SLN3 peers |
+| Optional regional firmware mode | Official ESP-IDF cross-build, separate role credentials; private-network server and physical execution pending |
 | Internet matchmaking, public NAT traversal, RetroAchievements, cloud saves | Planned |
 
 ## Developer setup
@@ -45,6 +46,7 @@ make check
 - [USB host adapter and cartridge envelope](docs/usb-host.md)
 - [ESP32-S3 firmware setup and troubleshooting](docs/firmware.md)
 - [Local runtime Wi-Fi provisioning](docs/local-setup.md)
+- [Optional regional firmware transport](docs/relay-mode.md)
 - [Authenticated LAN sessions and replay protection](docs/authentication.md)
 - [Board and USB host power review](docs/hardware.md)
 - [Cooperative game integration and original N64 demo](docs/cooperative-game.md)
