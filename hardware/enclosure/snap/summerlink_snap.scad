@@ -24,6 +24,7 @@ clip_width=9.0;
 clip_clearance=0.30;
 clip_bite=0.55; // radial snap engagement, not a print tolerance.
 notch_clearance=0.35;
+notch_top_clearance=0.50;
 edge_retainers=true;
 front_stops=true;
 engrave_label=true;
@@ -47,7 +48,7 @@ clip_y=board_y0+pcb_length*0.42;
 hook_top=-clip_length+2.15;
 hook_tip=-clip_length+1.70;
 notch_z0=body_h-clip_length-0.10;
-notch_z1=body_h+hook_top+notch_clearance;
+notch_z1=body_h+hook_top+notch_top_clearance;
 clip_x=body_w/2+clip_clearance;
 max_w=body_w+2*(clip_clearance+clip_thickness+0.55);
 assert(pcb_length>=48 && pcb_length<=80);
@@ -101,6 +102,12 @@ module base() {
         translate([-usb_w/2,-body_l/2-.3,usb_z])
             cube([usb_w,wall+0.6,body_h-usb_z+0.3]);
         notch_right();mirror([1,0,0])notch_right();
+        // Keep both broad print faces flat. Move wordmark to the
+        // vertical side wall, where it cannot create first-layer islands.
+        if(engrave_label)
+            translate([body_w/2-.40,board_y0+10,6.9])
+                rotate([90,0,90])linear_extrude(height=.55)
+                    text("SUMMERLINK",size=1.8,halign="center",valign="center",font="Liberation Sans:style=Bold");
         for(side=[-1,1],y=[board_y1-13,board_y1-8,board_y1-3])
             translate([side*(body_w/2)-wall*1.5,y,pcb_z+pcb_thickness+1.0])
                 rotate([0,90,0])slot(1.8,4,wall*3);
@@ -118,18 +125,18 @@ module clip_right(){
     inner=clip_x;
     outer=clip_x+clip_thickness;
     xz_prism([
-        [body_w/2-0.85,lid_thickness-0.15],
-        [outer+0.15,lid_thickness-0.15],
+        [body_w/2-0.85,lid_thickness],
+        [outer+0.15,lid_thickness],
         [outer,-clip_length],
         [inner,-clip_length],
         [inner-clip_bite-clip_clearance,hook_tip],
         [inner-clip_bite-clip_clearance,hook_top-0.10],
-        [inner,hook_top+0.45],
+        [inner,hook_top+0.70],
         [inner,0],
         [body_w/2-0.85,0]
     ],clip_width);
     // Small finger lip on the outer face; no tool needs to enter a vent.
-    xz_prism([[outer-.05,-clip_length+0.4],[outer+0.55,-clip_length+0.8],
+    xz_prism([[outer-.05,-clip_length+0.4],[outer+0.55,-clip_length+1.05],
               [outer+0.55,-clip_length+1.8],[outer-.05,-clip_length+2.3]],clip_width-2);
 }
 module lid(){
@@ -152,8 +159,7 @@ module lid(){
             cube([usb_w,wall+front_gap+.5,lip_depth+.13]);
         for(x=[-10,-5,0,5,10])
             translate([x,board_y1-9,-.2])slot(2,11,lid_thickness+.4);
-        if(engrave_label)translate([0,board_y0+16,lid_thickness-.48])
-            linear_extrude(height=.6)text("SUMMERLINK",size=3.6,halign="center",valign="center",font="Liberation Sans:style=Bold");
+
     }
 }
 module fit_coupon(){

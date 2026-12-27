@@ -1,0 +1,82 @@
+{
+  "SummerLink-snap-base-57x28.stl": {
+    "build_plane_contact_mm2": 2307.453,
+    "first_layer_sections": [
+      {
+        "z_mm": 0.1,
+        "exterior_components": 1,
+        "area_mm2": 2307.453
+      },
+      {
+        "z_mm": 0.2,
+        "exterior_components": 1,
+        "area_mm2": 2307.453
+      },
+      {
+        "z_mm": 0.3,
+        "exterior_components": 1,
+        "area_mm2": 2307.453
+      }
+    ]
+  },
+  "SummerLink-snap-base-63.5x28.stl": {
+    "build_plane_contact_mm2": 2538.853,
+    "first_layer_sections": [
+      {
+        "z_mm": 0.1,
+        "exterior_components": 1,
+        "area_mm2": 2538.853
+      },
+      {
+        "z_mm": 0.2,
+        "exterior_components": 1,
+        "area_mm2": 2538.853
+      },
+      {
+        "z_mm": 0.3,
+        "exterior_components": 1,
+        "area_mm2": 2538.853
+      }
+    ]
+  },
+  "SummerLink-snap-lid-57x28.stl": {
+    "build_plane_contact_mm2": 2233.423,
+    "first_layer_sections": [
+      {
+        "z_mm": 0.1,
+        "exterior_components": 1,
+        "area_mm2": 2233.399
+      },
+      {
+        "z_mm": 0.2,
+        "exterior_components": 1,
+        "area_mm2": 2233.374
+      },
+      {
+        "z_mm": 0.3,
+        "exterior_components": 1,
+        "area_mm2": 2233.35
+      }
+    ]
+  },
+  "SummerLink-snap-lid-63.5x28.stl": {
+    "build_plane_contact_mm2": 2464.823,
+    "first_layer_sections": [
+      {
+        "z_mm": 0.1,
+        "exterior_components": 1,
+        "area_mm2": 2464.799
+      },
+      {
+        "z_mm": 0.2,
+        "exterior_components": 1,
+        "area_mm2": 2464.774
+      },
+      {
+        "z_mm": 0.3,
+        "exterior_components": 1,
+        "area_mm2": 2464.75
+      }
+    ]
+  }
+}

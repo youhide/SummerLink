@@ -50,34 +50,39 @@ def inspect_stl(path):
 
 def inspect_3mf(path):
     with zipfile.ZipFile(path) as z:
+        assert z.testzip() is None
         model=ET.fromstring(z.read("3D/3dmodel.model"))
     ns={"m":"http://schemas.microsoft.com/3dmanufacturing/core/2015/02"}
     assert model.attrib.get("unit","millimeter")=="millimeter"
-    tris=model.findall(".//m:triangle",ns);verts=model.findall(".//m:vertex",ns)
-    xyz=[tuple(float(v.attrib[c]) for c in ("x","y","z")) for v in verts]
-    graph=defaultdict(set);edges=Counter()
-    for t in tris:
-        a,b,c=(int(t.attrib[k]) for k in ("v1","v2","v3"))
-        assert len({a,b,c})==3 and max(a,b,c)<len(xyz)
-        for u,v in ((a,b),(b,c),(c,a)):
-            graph[u].add(v);graph[v].add(u);edges[tuple(sorted((u,v)))]+=1
-    assert set(edges.values())=={2}
-    remaining=set(range(len(xyz))); components=[]
-    while remaining:
-        stack=[next(iter(remaining))]; seen=set()
+    objects=model.findall("./m:resources/m:object",ns)
+    items=model.findall("./m:build/m:item",ns)
+    assert len(objects)==len(items)==2
+    bounds=[];ntri=0;nverts=0
+    for obj,item in zip(objects,items):
+        assert obj.attrib["id"]==item.attrib["objectid"]
+        trans=[float(v) for v in item.attrib["transform"].split()]
+        assert trans[:9]==[1,0,0,0,1,0,0,0,1] and trans[11]==0
+        verts=obj.findall(".//m:vertex",ns);tris=obj.findall(".//m:triangle",ns)
+        xyz=[tuple(float(v.attrib[c]) for c in ("x","y","z")) for v in verts]
+        graph=defaultdict(set);edges=Counter()
+        for t in tris:
+            a,b,c=(int(t.attrib[k]) for k in ("v1","v2","v3"))
+            assert len({a,b,c})==3 and max(a,b,c)<len(xyz)
+            for u,v in ((a,b),(b,c),(c,a)):
+                graph[u].add(v);graph[v].add(u);edges[tuple(sorted((u,v)))]+=1
+        assert set(edges.values())=={2}
+        seen=set();stack=[0]
         while stack:
             v=stack.pop()
-            if v not in seen: seen.add(v);stack.extend(graph[v]-seen)
-        remaining-=seen;components.append(seen)
-    assert len(components)==2, (path,"expected two printable shells")
-    bounds=[]
-    for group in components:
-        mins=[min(xyz[i][a] for i in group) for a in range(3)]
-        maxs=[max(xyz[i][a] for i in group) for a in range(3)]
+            if v not in seen:seen.add(v);stack.extend(graph[v]-seen)
+        assert len(seen)==len(xyz)
+        mins=[min(xyz[i][a]+trans[9+a] for i in range(len(xyz))) for a in range(3)]
+        maxs=[max(xyz[i][a]+trans[9+a] for i in range(len(xyz))) for a in range(3)]
         assert abs(mins[2])<0.001 and min(mins)>=-0.001 and max(maxs)<150
         bounds.append([round(mins[0],3),round(maxs[0],3)])
-    bounds.sort(); assert bounds[1][0]-bounds[0][1]>=7.99
-    return {"triangles":len(tris),"vertices":len(verts),"units":"millimeter","printable_shells":2,"gap_mm":round(bounds[1][0]-bounds[0][1],3)}
+        ntri+=len(tris);nverts+=len(verts)
+    bounds.sort();assert bounds[1][0]-bounds[0][1]>=7.99
+    return {"triangles":ntri,"vertices":nverts,"units":"millimeter","independent_objects":2,"gap_mm":round(bounds[1][0]-bounds[0][1],3),"both_on_build_plane":True}
 
 root=Path(__file__).resolve().parent
 out={}

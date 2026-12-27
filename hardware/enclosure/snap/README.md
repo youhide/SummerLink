@@ -23,9 +23,9 @@ intended filament.
 | 57 × 28 mm | 65.1 × 35.6 × 14.1 mm | [57 mm plate](SummerLink-snap-plate-57x28.3mf) | [Base](SummerLink-snap-base-57x28.stl) · [Lid](SummerLink-snap-lid-57x28.stl) |
 | 63.5 × 28 mm | 71.6 × 35.6 × 14.1 mm | [63.5 mm plate](SummerLink-snap-plate-63.5x28.3mf) | [Base](SummerLink-snap-base-63.5x28.stl) · [Lid](SummerLink-snap-lid-63.5x28.stl) |
 
-The external release tabs extend to approximately 39.9 mm total width.
-The two plates are geometry-only 3MF files, with two printable shells
-11.15 mm apart. Split into objects for separate colours if needed.
+The external release tabs extend to approximately 39.9 mm total width. The revised clip roots sit flush with the lid exterior, and the engraved wordmark is on the **vertical base wall** so it cannot create first-layer islands.
+The two plates are geometry-only 3MF files, with two independent objects
+8 mm apart and each object placed on Z = 0. Split into objects for separate colours if needed.
 No printer-specific slicer profile or G-code is included.
 
 Start with [fit coupon](SummerLink-snap-fit-coupon-57x28.stl) and
@@ -75,15 +75,27 @@ Both nominal base/lid combinations passed exact assembled solid
 intersection checks (no overlapping solid volume). All six individual
 base/lid/fit coupon STLs are closed, oriented, positive-volume meshes;
 the two latch coupon files each have two watertight components, and
-both 3MF plates have two watertight, build-plane-aligned shells.
+both 3MF plates have two separately placed, watertight, build-plane-aligned objects.
 See [mesh-validation.json](mesh-validation.json).
+
+![Actual first-layer geometry at 0.20 mm](SummerLink-first-layer.jpg)
+
+The first-layer correction makes the entire clip root coplanar with
+the broad lid face and removes lettering from that face. Cross-sections
+at 0.10, 0.20 and 0.30 mm have one connected exterior per part.
+Direct build-plane contact for the 57 mm profile is 2,307 mm² at
+the base and 2,233 mm² at the lid. See
+[first-layer-validation.json](first-layer-validation.json). This
+is an actual CAD mesh section, not slicer output or adhesion evidence.
 
 To regenerate the supplied geometry:
 
 ```sh
 bash generate.sh
-# Or use OpenSCAD Customizer: base, lid, fit_coupon, latch_coupon, plate.
-openscad -o custom.3mf -D 'part="plate"' -D 'pcb_length=57' summerlink_snap.scad
+# Or regenerate individual custom STLs, then make a two-object plate:
+openscad --export-format binstl -o custom-base.stl -D 'part="base"' summerlink_snap.scad
+openscad --export-format binstl -o custom-lid.stl -D 'part="lid"' summerlink_snap.scad
+python3 make_plate.py custom-base.stl custom-lid.stl custom.3mf
 ```
 
 The previous [fastened enclosure](../fastened.md) remains available as
