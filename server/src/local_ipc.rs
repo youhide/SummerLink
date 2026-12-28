@@ -372,6 +372,12 @@ pub fn prepare_stadium_room(
         WifiFields::parse(&read_private(wifi_files[1], owner, 128)?).map_err(err)?,
     ];
     let bundle = build_stadium_room(endpoint, wifi, || random().ok()).map_err(err)?;
+    write_stadium_bundle(&dest, &bundle)
+}
+fn write_stadium_bundle(
+    dest: &Path,
+    bundle: &summerlink_directory::pair::StadiumRoomBundle,
+) -> io::Result<()> {
     let files = [
         (dest.join("region/rooms.local"), bundle.region.as_str()),
         (dest.join("player-0/role.local"), bundle.roles[0].as_str()),
@@ -380,7 +386,7 @@ pub fn prepare_stadium_room(
         (dest.join("player-1/uart.local"), bundle.uart[1].as_str()),
     ];
     publish_private_bundle(
-        &dest,
+        dest,
         &["region", "player-0", "player-1"],
         files,
         &bundle.ready,
@@ -467,7 +473,7 @@ pub fn prepare_owner_catalog(metadata: &Path, output: &Path) -> io::Result<()> {
     )
 }
 
-pub fn check_stadium_room(path: &Path) -> io::Result<()> {
+fn read_stadium_room(path: &Path) -> io::Result<summerlink_directory::pair::StadiumRoomBundle> {
     use summerlink_directory::pair::{verify_stadium_room, StadiumRoomBundle};
     if !fs::symlink_metadata(path)?.is_dir() {
         return Err(invalid());
@@ -495,6 +501,24 @@ pub fn check_stadium_room(path: &Path) -> io::Result<()> {
     };
     verify_stadium_room(&bundle)
         .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e.to_string()))?;
+    Ok(bundle)
+}
+pub fn check_stadium_room(path: &Path) -> io::Result<()> {
+    read_stadium_room(path)?;
     println!("Private Stadium room bundle verified; no network or device action performed.");
+    Ok(())
+}
+pub fn prepare_stadium_rematch(previous: &Path, output: &Path) -> io::Result<()> {
+    let retired = read_stadium_room(previous)?;
+    let dest = new_output(output)?;
+    let (_, owner) = private_directory(dest.parent().ok_or_else(invalid)?)?;
+    let (retired_dir, previous_owner) = private_directory(previous)?;
+    if owner != previous_owner || dest.starts_with(retired_dir) {
+        return Err(invalid());
+    }
+    let bundle = summerlink_directory::pair::build_stadium_rematch(&retired, || random().ok())
+        .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e.to_string()))?;
+    write_stadium_bundle(&dest, &bundle)?;
+    println!("Fresh Stadium room prepared; old room not revoked by this command. Use only new credentials after a cold reset and manual START.");
     Ok(())
 }

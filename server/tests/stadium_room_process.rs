@@ -8,7 +8,7 @@ use std::{
 };
 use summerlink_directory::{
     hex,
-    pair::{build_stadium_room, verify_stadium_room, WifiFields},
+    pair::{build_stadium_rematch, build_stadium_room, verify_stadium_room, WifiFields},
     private_lan::PrivateSubnet,
     region::{Region, STADIUM_ROOM_MS},
     sign, unhex,
@@ -152,7 +152,33 @@ fn new_owner_bundle_provisions_exact_private_stadium_room_and_real_firmware_pars
         region
     );
     let fresh = work.0.join("next-match");
-    assert!(prepare(ENDPOINT, [&w0, &w1], &fresh).status.success());
+    let rematch = |retired: bool, source: &Path, output: &Path| {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_summerlink-directory"));
+        cmd.arg("prepare-stadium-rematch");
+        if retired {
+            cmd.arg("--retired");
+        }
+        cmd.arg(source).arg(output).output().unwrap()
+    };
+    assert!(!rematch(false, &out, &fresh).status.success() && !fresh.exists());
+    assert!(!rematch(true, &out, &out.join("nested")).status.success());
+    let next = rematch(true, &out, &fresh);
+    assert!(next.status.success());
+    assert!(String::from_utf8_lossy(&next.stdout).contains("old room not revoked"));
+    assert!(check(&fresh).status.success());
+    assert!(!rematch(true, &out, &fresh).status.success());
+    assert_eq!(
+        fs::read_to_string(out.join("region/rooms.local")).unwrap(),
+        region
+    );
+    assert_eq!(
+        fs::read_to_string(out.join("player-0/uart.local")).unwrap(),
+        a
+    );
+    assert_eq!(
+        fs::read_to_string(out.join("player-1/uart.local")).unwrap(),
+        b
+    );
     let other = fs::read_to_string(fresh.join("region/rooms.local")).unwrap();
     let other_row: Vec<_> = other.split_whitespace().collect();
     assert_ne!(row[1], other_row[1]);
@@ -160,7 +186,40 @@ fn new_owner_bundle_provisions_exact_private_stadium_room_and_real_firmware_pars
     assert_ne!(row[3], other_row[3]);
     assert_ne!(row[4], other_row[4]);
     let other_uart = fs::read_to_string(fresh.join("player-0/uart.local")).unwrap();
-    assert_ne!(f[8], other_uart.lines().nth(8).unwrap());
+    let newer: Vec<_> = other_uart.lines().collect();
+    assert_eq!(&f[0..7], &newer[0..7]); // same local setup, fresh game identity
+    let previous_keys = [row[3], row[4], f[8]];
+    assert!([other_row[3], other_row[4], newer[8]]
+        .iter()
+        .all(|key| !previous_keys.contains(key)));
+    assert!(!previous_keys
+        .iter()
+        .any(|key| String::from_utf8_lossy(&next.stdout).contains(key)));
+    assert!(!other_uart.ends_with("START\n"));
+    // A replacement-only region rejects every retired role even if the source address
+    // and UDP port are unchanged. Neither a stale hello nor an old role key can admit.
+    let mut replacement =
+        Region::private_encrypted(PrivateSubnet::new(ENDPOINT.parse().unwrap(), 24).unwrap());
+    assert!(replacement.provision_static_line(0, other.trim_end(), true));
+    for role in 0..2 {
+        let source: SocketAddr = format!("192.168.5.{}:42464", 10 + role).parse().unwrap();
+        for room in [row[1], other_row[1]] {
+            let retired = sign(
+                &format!("SLR2 hello {room} {role} {}", hex(&[9; 16])),
+                &unhex::<32>(row[3 + role]).unwrap(),
+            );
+            assert!(replacement
+                .handle(0, source, retired.as_bytes(), || Some([8; 16]))
+                .is_none());
+        }
+        let hello = sign(
+            &format!("SLR2 hello {} {role} {}", other_row[1], hex(&[9; 16])),
+            &unhex::<32>(other_row[3 + role]).unwrap(),
+        );
+        assert!(replacement
+            .handle(0, source, hello.as_bytes(), || Some([8; 16]))
+            .is_some());
+    }
     fs::set_permissions(
         out.join("player-0/uart.local"),
         fs::Permissions::from_mode(0o644),
@@ -273,6 +332,24 @@ fn new_owner_bundle_provisions_exact_private_stadium_room_and_real_firmware_pars
     assert!(String::from_utf8_lossy(&proof.stdout)
         .contains("explicit START gate, private SLR2 roles and separate SLE1 auth: PASS"));
     assert!(proof.stderr.is_empty());
+    let proof = Command::new(work.0.join("pair-auth"))
+        .arg(fresh.join("player-0/uart.local"))
+        .arg(fresh.join("player-1/uart.local"))
+        .arg("stadium")
+        .output()
+        .unwrap();
+    assert!(proof.status.success() && proof.stderr.is_empty());
+    let proof = Command::new(work.0.join("pair-auth"))
+        .arg(out.join("player-0/uart.local"))
+        .arg(out.join("player-1/uart.local"))
+        .arg("stadium")
+        .arg(fresh.join("player-0/uart.local"))
+        .arg(fresh.join("player-1/uart.local"))
+        .output()
+        .unwrap();
+    assert!(proof.status.success() && proof.stderr.is_empty());
+    assert!(String::from_utf8_lossy(&proof.stdout)
+        .contains("retired encrypted packets and mixed session rejected"));
 }
 #[test]
 fn entropy_failure_and_mutation_are_fail_closed() {
@@ -290,6 +367,18 @@ fn entropy_failure_and_mutation_are_fail_closed() {
     let mut keys = [k(1), k(2), k(3), k(4)].into_iter();
     let mut b = build_stadium_room(bind, wifi(), || keys.next()).unwrap();
     assert!(verify_stadium_room(&b).is_ok());
+    for draws in [
+        [k(1), k(5), k(6), k(7)], // old identity
+        [k(5), k(2), k(6), k(7)], // old role
+        [k(5), k(6), k(4), k(7)], // old game key used as role
+        [k(5), k(6), k(7), k(3)], // old role used as game
+    ] {
+        let mut draws = draws.into_iter();
+        assert!(build_stadium_rematch(&b, || draws.next()).is_err());
+    }
+    let mut draws = [k(5), k(6), k(7), k(8)].into_iter();
+    assert!(build_stadium_rematch(&b, || draws.next()).is_ok());
     b.ready.push_str("START\n");
     assert!(verify_stadium_room(&b).is_err());
+    assert!(build_stadium_rematch(&b, || panic!("must validate first")).is_err());
 }

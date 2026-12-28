@@ -59,7 +59,49 @@ static void encrypted_pair(sl_runtime_config cfg[2],bool stadium){
     for(unsigned i=0;i<2;i++){sl_remote_clear(&peer[i]);sl_relay_clear(&relay[i]);sl_secure_clear(&cfg[i],sizeof cfg[i]);}
     puts(stadium?"generated Stadium relay pair: firmware parser, explicit START gate, private SLR2 roles and separate SLE1 auth: PASS":"generated encrypted pair: firmware parser, explicit START gate, private SLR2 roles and SLE1 auth: PASS");
 }
+/* Actual generated credentials across a cold reset, including deliberately
+   repeated fixture nonces: old-session traffic cannot mutate new replay state. */
+static void rematch_auth(char **argv){
+    sl_runtime_config cfg[2][2];sl_remote peer[2][2];
+    for(unsigned m=0;m<2;m++)for(unsigned r=0;r<2;r++){
+        read_fields(argv[(m?4:1)+r],&cfg[m][r],false,true,true);
+        uint8_t nonce[16];memset(nonce,(int)r+1,sizeof nonce);
+        assert(sl_remote_init_stadium(&peer[m][r],&sl_test_openssl,&sl_openssl_gcm,
+            cfg[m][r].session,r,cfg[m][r].secret,nonce,0)==SL_OK);
+    }
+    assert(cfg[0][0].session!=cfg[1][0].session);
+    uint8_t late[SL_REMOTE_MAX],wire[SL_REMOTE_MAX],out[SL_STADIUM_WIRE_MAX];size_t n,len,old_len;
+    sl_remote_kind kind;
+    assert(sl_remote_control(&peer[0][0],0,late,&old_len)==SL_OK);
+    assert(sl_remote_stadium_receive(&peer[1][1],0,late,old_len,out,&len,&kind)==SL_STALE&&!len&&!peer[1][1].ready);
+    for(unsigned m=0;m<2;m++){
+        for(unsigned round=0; round<40&&!(peer[m][0].ready&&peer[m][1].ready);round++){
+            for(unsigned r=0;r<2;r++){
+                uint64_t now=(uint64_t)round*50;
+                sl_result res=sl_remote_control(&peer[m][r],now,wire,&n);
+                if(res==SL_WAIT)continue;
+                assert(res==SL_OK);
+                res=sl_remote_stadium_receive(&peer[m][1-r],now,wire,n,out,&len,&kind);
+                assert((res==SL_WAIT||res==SL_STALE)&&!len);
+            }
+        }
+        assert(peer[m][0].ready&&peer[m][1].ready);
+    }
+    sl_input sample={1,2,-3};uint8_t plain[SL_UDP_MAX];
+    n=sl_encode(plain,cfg[0][0].session,0,0,&sample,1);
+    assert(sl_remote_input(&peer[0][0],2000,plain,n,late,&old_len)==SL_OK);
+    uint64_t high=peer[1][1].auth.rx_high, seen=peer[1][1].auth.rx_seen;
+    assert(sl_remote_stadium_receive(&peer[1][1],2000,late,old_len,out,&len,&kind)==SL_BAD&&!len);
+    assert(peer[1][1].auth.rx_high==high&&peer[1][1].auth.rx_seen==seen);
+    n=sl_encode(plain,cfg[1][0].session,0,0,&sample,1);
+    assert(sl_remote_input(&peer[1][0],2000,plain,n,wire,&old_len)==SL_OK);
+    assert(sl_remote_stadium_receive(&peer[1][1],2000,wire,old_len,out,&len,&kind)==SL_OK&&len==n&&!memcmp(out,plain,n));
+    for(unsigned m=0;m<2;m++)for(unsigned r=0;r<2;r++)sl_remote_clear(&peer[m][r]);
+    sl_secure_clear(cfg,sizeof cfg);
+    puts("retired encrypted packets and mixed session rejected");
+}
 int main(int argc,char **argv){
+    if(argc==6&&!strcmp(argv[3],"stadium")){rematch_auth(argv);return 0;}
     assert(argc==3||argc==4);bool stadium=argc==4&&!strcmp(argv[3],"stadium");bool encrypted=stadium||(argc==4&&!strcmp(argv[3],"encrypted"));bool direct=argc==4&&!encrypted;sl_runtime_config cfg[2];
     read_fields(argv[1],&cfg[0],direct,encrypted,stadium);read_fields(argv[2],&cfg[1],direct,encrypted,stadium);
     assert(cfg[0].player==0&&cfg[1].player==1);

@@ -75,7 +75,8 @@ int main(int argc,char **argv){
     assert(connect(fd,(struct sockaddr*)&a,sizeof a)==0&&fcntl(fd,F_SETFL,O_NONBLOCK)==0);
     sl_relay relay;role_file(&relay,crypto,argv[5],role,session,port);
     sl_remote remote;uint8_t key[32],nonce[16];
-    for(unsigned i=0;i<32;i++)key[i]=(uint8_t)(i+1);
+    /* Deterministic fixture-only keys must differ between cold sessions. */
+    for(unsigned i=0;i<32;i++)key[i]=(uint8_t)(i+1+(uint8_t)(session>>56));
     for(unsigned i=0;i<16;i++)nonce[i]=(uint8_t)(i+1+role*33);
     assert(sl_remote_init_stadium(&remote,crypto,gcm,session,role,key,nonce,0)==SL_OK);
     sl_secure_clear(key,sizeof key);

@@ -110,6 +110,13 @@ Internet operation still require reviewed identities, invitation/key
 distribution, NAT/abuse policy, independent security review and physical
 tests.
 
+For subsequent matches, use the
+[explicit owner-private rematch flow](../server/pair.md#prepare-a-fresh-rematch-after-retirement)
+after retiring the old service and both peers. The operator must perform
+a fresh game reset, launch the service with only new room credentials,
+and retain the manual START gate. No live-room revocation or automatic
+game resume occurs.
+
 ## Verified evidence
 
 A native one-rental acceptance additionally suppressed every outbound raw

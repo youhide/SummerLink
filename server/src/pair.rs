@@ -264,6 +264,49 @@ pub fn verify_stadium_room(bundle: &StadiumRoomBundle) -> Result<(), PairError> 
     }
     Ok(())
 }
+/// Prepare a replacement from a verified, retired match bundle. The
+/// endpoint and Wi-Fi fields are preserved, but no session identity or
+/// admission/game key may survive. This is not a network resume.
+pub fn build_stadium_rematch(
+    previous: &StadiumRoomBundle,
+    random: impl FnMut() -> Option<[u8; 32]>,
+) -> Result<StadiumRoomBundle, PairError> {
+    verify_stadium_room(previous)?;
+    let old = [
+        RoleRecord::parse(&previous.roles[0])?,
+        RoleRecord::parse(&previous.roles[1])?,
+    ];
+    let fields: Vec<Vec<&str>> = previous.uart.iter().map(|u| u.lines().collect()).collect();
+    let old_game = unhex::<32>(fields[0][8]).ok_or(PairError::StadiumRoom)?;
+    let wifi = [
+        WifiFields::parse(&format!(
+            "{}\n{}\n{}\n",
+            fields[0][1], fields[0][2], fields[0][4]
+        ))?,
+        WifiFields::parse(&format!(
+            "{}\n{}\n{}\n",
+            fields[1][1], fields[1][2], fields[1][4]
+        ))?,
+    ];
+    let next = build_stadium_room(old[0].endpoint, wifi, random)?;
+    let new = [
+        RoleRecord::parse(&next.roles[0])?,
+        RoleRecord::parse(&next.roles[1])?,
+    ];
+    let game = unhex::<32>(next.uart[0].lines().nth(8).ok_or(PairError::StadiumRoom)?)
+        .ok_or(PairError::StadiumRoom)?;
+    let retired_keys = [old[0].key, old[1].key, old_game];
+    if old[0].room == new[0].room
+        || old[0].session == new[0].session
+        || [new[0].key, new[1].key, game]
+            .iter()
+            .any(|key| retired_keys.contains(key))
+    {
+        return Err(PairError::GameEntropy);
+    }
+    Ok(next)
+}
+
 /// An owner-local pair of firmware field streams, ordered by player role.
 /// Final START is deliberately omitted.
 pub fn build_pair(

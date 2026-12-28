@@ -169,3 +169,57 @@ are rejected; the generated field streams keep the new game key independent
 of the two regional role keys and never include START. The node must be
 owner-provisioned with a matching `stadium` room row and reviewed private
 interface. See [Stadium regional mode](../docs/stadium-regional.md).
+
+### Prepare a fresh rematch after retirement
+
+A confirmed result is terminal, and a disconnect can leave the game state
+uncertain. Neither permits an in-place reconnect or a resume of the old
+cartridge state. For an owner-private dedicated regional service:
+
+1. After normal mutual terminal confirmation, or a failed session that the
+   operator has marked abandoned, stop both peers and the old regional
+   process. Confirm it has actually exited; if using reviewed hardware,
+   follow the separate safe shutdown and power qualification procedure.
+   Never restart the old process with its old room file.
+2. Prepare a replacement using the previous verified local bundle:
+
+   ```sh
+   cargo run --manifest-path server/Cargo.toml --locked -- prepare-stadium-rematch \
+     --retired "$base/stadium-match" "$base/stadium-rematch"
+   cargo run --manifest-path server/Cargo.toml --locked -- check-stadium-room \
+     "$base/stadium-rematch"
+   ```
+
+   The explicit `--retired` flag is an operator assertion, not independent
+   evidence of termination. The command verifies the entire old bundle,
+   preserves only the endpoint and each player's local Wi-Fi/port fields,
+   creates a new room and session ID plus three independent keys, and
+   rejects reuse of **any** old key in **any** of the new roles. It refuses
+   output collisions, never overwrites old credentials, and never outputs
+   START or prints keys. It neither contacts nor revokes a live room.
+   If the previous bundle is incomplete or inconsistent, prepare a fresh
+   room from the original owner-private Wi-Fi inputs instead.
+3. Start the dedicated regional process with **only** the replacement
+   `region/rooms.local` file, after its interface policy is reviewed.
+   The lease starts again on load. Never merge the retired row into its
+   configuration or issue the old player streams. Distribute each new
+   credential only to its intended recipient through a secure channel.
+4. Reset each game to a fresh session and independently review both
+   provisioned endpoints, role, exact game revision and session identity.
+   In the reviewed bench pathway, neither player may authorize START
+   until the required setup checks pass. No automatic re-entry or session
+   resume is implemented. Retain or securely dispose of retired private
+   files according to local credential-handling requirements, but never
+   use them again for a match.
+
+The Linux test creates a replacement from generated credentials and
+consumes both sets in the actual C setup parser, with the explicit START
+gate preserved. It exercises a private-subnet policy model and two
+consecutive 32-decision encrypted semantic fixtures using separate
+regional/peer processes on the same loopback endpoint, with a cold service
+restart. Delayed retired-room and retired-key/new-room requests receive
+no response. A captured old encrypted game record and old handshake are
+also rejected by the new generated C session, without consuming its
+replay window; a fresh record is then accepted. This is transport/credential
+evidence, not native in-game
+rematch animation or hardware reset verification.

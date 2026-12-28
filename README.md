@@ -68,6 +68,7 @@ sh scripts/preflight.sh
 - [Pokémon Stadium semantic bridge](docs/stadium-bridge.md)
 - [Encrypted Pokémon Stadium regional mode](docs/stadium-regional.md)
 - [Prepare and verify a private Stadium room](server/pair.md#prepare-a-private-stadium-room-in-one-command)
+- [Retire a session and prepare a fresh rematch](server/pair.md#prepare-a-fresh-rematch-after-retirement)
 - [Authenticated owner-private regional discovery](server/discovery.md#authenticated-owner-private-stadium-discovery-sld2)
 - [Local runtime Wi-Fi provisioning](docs/local-setup.md)
 - [Optional regional firmware transport](docs/relay-mode.md)

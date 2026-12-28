@@ -104,7 +104,8 @@ current ROM:
    private-network integration is independently reviewed.
 5. Confirm board protection/power-off behavior externally; logical USB
    root disable is not proof that VBUS is removed. A failure requires an
-   entirely fresh authorized session, not automatic reconnect.
+   entirely fresh authorized session, not automatic reconnect. For regional
+   play, see the [explicit retirement and rematch workflow](../server/pair.md#prepare-a-fresh-rematch-after-retirement).
 
 ## 5. Supported first retail scope and reviewed acceptance checklist
 
