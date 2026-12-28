@@ -23,6 +23,7 @@ case "${PREFLIGHT_N64:-0}" in
         sh scripts/test-stadium-payload.sh
         sh scripts/build-stadium-input-hook.sh "$pair/input-hook"
         sh scripts/build-stadium-resident-clock.sh "$pair/resident-clock"
+        sh scripts/build-stadium-runtime-probe.sh "$pair/runtime-probe"
         sh scripts/build-homebrew-pair.sh 1a2b3c4d5e6f7890 "$pair/roles"
         test "$(cat "$pair/roles/session-id.local")" = 1a2b3c4d5e6f7890
         python3 tests/rom_patch_test.py "$pair/roles/player0.z64" "$pair/roles/player1.z64"

@@ -106,3 +106,5 @@ fixture is scripted, not an interactive two-player client.
 - Validate native code/cache and padding lifetime in all supported paths
   before producing a hardware adapter. Electrical qualification and
   physical N64/SC64/ESP32 tests remain mandatory; no release claim.
+
+The [native runtime allocation and loader](stadium-runtime-loader.md) now demonstrates real game-owned ROM DMA, reserved pool memory, cache invalidation and payload execution through a complete battle, alongside a portable game-side SC64 coordinator.
