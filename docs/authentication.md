@@ -48,7 +48,7 @@ SLN3 carries SL02 windows with cumulative consumed-frame progress. The earlier S
 
 ## Threat model
 
-Authentication proves knowledge of the shared key, not the identity of a particular N64 program or physical player. A malicious device possessing the key can impersonate a peer; a hostile LAN can still block traffic or attempt denial of service. This design is for an isolated development LAN. Keep UDP ports unexposed; a reviewed encrypted transport, negotiation of game/build identity, secure invitations and broader network resilience remain separate work.
+Authentication proves knowledge of the shared key, not the identity of a particular N64 program or physical player. A malicious device possessing the key can impersonate a peer; a hostile LAN can still block traffic or attempt denial of service. This design is for an isolated development LAN. The separate [SLE1 encrypted datagram foundation](remote-encryption.md) is offline-tested and not enabled in LAN firmware or regional listeners. Keep UDP ports unexposed; a reviewed encrypted transport, negotiation of game/build identity, secure invitations and broader network resilience remain separate work.
 
 ## Reproducible validation
 

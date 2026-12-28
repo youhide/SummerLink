@@ -20,7 +20,7 @@ This runs all portable normal/sanitized C suites, Rust format/Clippy/tests, and 
 PREFLIGHT_IDF=1 sh scripts/preflight.sh
 ```
 
-The command builds disabled, probe-only, direct-only and relay-enabled images in a new ignored local build directory and checks generated feature flags, RAM-only Wi-Fi configuration and main-task stack allowance. The final offline pass produced 204,960 / 282,224 / 839,120 / 839,232-byte images respectively with the pinned official toolchain. It never flashes or deploys. For optional native cross-library HMAC verification, provide `MBEDTLS_INCLUDE` and `MBEDTLS_LIB` from the pinned official Mbed TLS source; the preflight runs both game and relay verification with those paths.
+The command builds disabled, probe-only, direct-only and relay-enabled images in a new ignored local build directory and checks generated feature flags, RAM-only Wi-Fi configuration and main-task stack allowance. The final offline pass produced 204,960 / 282,224 / 839,120 / 839,232-byte images respectively with the pinned official toolchain. It never flashes or deploys. For optional native cross-library HMAC verification, provide `MBEDTLS_INCLUDE` and `MBEDTLS_LIB` from the pinned official Mbed TLS source; the preflight runs game HMAC, regional relay HMAC and SLE1 encrypted-datagram interoperability with those paths.
 
 To also cross-build both original N64 game roles, activate the official libdragon toolchain described in [cooperative game](cooperative-game.md) and run:
 
@@ -32,11 +32,12 @@ The N64 option uses a public offline fixture session, independently checks the R
 
 ## Offline evidence
 
-The portable command performs twelve C suites in both normal and ASan/UBSan configurations. In a traced sandbox that cannot run LeakSanitizer, use `ASAN_OPTIONS=detect_leaks=0 sh scripts/preflight.sh`; ordinary Linux runs should leave leak detection enabled. Build firmware from the same revision as the [original cooperative game](cooperative-game.md): SL02/SLN3 is the current pair, without legacy fallback.
+The portable command performs thirteen C suites in both normal and ASan/UBSan configurations. In a traced sandbox that cannot run LeakSanitizer, use `ASAN_OPTIONS=detect_leaks=0 sh scripts/preflight.sh`; ordinary Linux runs should leave leak detection enabled. Build firmware from the same revision as the [original cooperative game](cooperative-game.md): SL02/SLN3 is the current pair, without legacy fallback.
 
 | Area | Offline evidence |
 |---|---|
 | Cartridge/USB transport | Strict descriptors, DTR/DSR reset, bounded 20-second startup gate, terminal probe-only completion, asynchronous ownership and partial-transfer/disconnect/timeout tests |
+| Encrypted remote codec | Isolated SLE1 AES-GCM/HKDF; 1,024 encrypted loopback UDP deliveries, replay/tamper and OpenSSL/Mbed TLS interop; no firmware or relay integration |
 | Linux reference opponent | Two actual Linux peers with direct UDP and a loopback fault proxy; identical confirmed-input digest and positions at tick 120, including sanitized execution |
 | Cooperative N64 service | Bounded PI word and command state machine, ACK priority, immutable in-flight output, pacing and fault tests |
 | LAN multiplayer | Real local UDP, auth/replay rejection, reordering, one-way outage recovery, cumulative progress and capture retention |
@@ -65,5 +66,7 @@ Use the staged [installation and first-run guide](getting-started.md) only after
 - [ ] Verify physical abort/disconnect and power behavior. A logical root-port disable is not proof that externally powered VBUS is off. On uncertainty, stop and reconcile; never replay into an old session.
 
 ## Remaining product scope
+
+The [encrypted remote datagram foundation](remote-encryption.md) is offline-tested, but public Internet operation remains blocked by network policy, provisioning, integration and independent security review.
 
 Universal retail-game integration, game/build negotiation, physical performance, reviewed encrypted Internet transport, matchmaking, RetroAchievements and cloud saves are not complete. Do not present those as available features. No separate cloud or paid infrastructure is required for the local validation path.
