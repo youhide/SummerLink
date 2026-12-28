@@ -112,3 +112,5 @@ captured. It is not part of the default preflight and does not download a ROM.
    Physical cartridge/bridge qualification remains separate and mandatory.
 
 The [inert diagnostic](stadium-controller-diagnostic.md) boots a locally modified image and preserves observed controller behavior. The [input diagnostic](stadium-input-diagnostic.md) verifies both controller slots in independent emulator roles. The [authenticated emulator battle](stadium-network-battle.md) now demonstrates an ordinary completed rental battle using debugger-only deterministic clock substitution over real loopback UDP. A native RNG patch and full state/interactive acceptance remain pending.
+
+The following [ROM-installed native clock](stadium-native-clock.md) now redirects all three Count calls through original resident code and verifies matching completed battle HP/KO and RNG across authenticated emulator peers.

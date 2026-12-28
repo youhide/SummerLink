@@ -86,7 +86,7 @@ Do not guess addresses from a different ROM or PC recompilation.
 | Safe integration | No unexpected save writes, no Transfer Pak, no global menu claims; exact ROM output checksum and boot verified |
 | Physical gate | Reviewed SummerCart64/bridge power, USB transport and actual N64 operation; see hardware compatibility matrix |
 
-The exact Rev 2 source has been checked against 21 static direct calls; see [Rev 2 integration](stadium-rev2.md). The original replacement counter payload is executable and tested independently. The [authenticated emulator battle](stadium-network-battle.md) completed an ordinary one-rental Free Battle in two independent peers under deliberate UDP loss and debugger-only clock substitution. Native RNG redirection, authoritative battle-state comparison, actual player input and cartridge transport remain gates; no playable hardware patch has been generated.
+The exact Rev 2 source has been checked against 21 static direct calls; see [Rev 2 integration](stadium-rev2.md). The original replacement counter payload is executable and tested independently. The [authenticated emulator battle](stadium-network-battle.md) completed an ordinary one-rental Free Battle in two independent peers under deliberate UDP loss and debugger-only clock substitution. The subsequent [ROM-installed native clock](stadium-native-clock.md) also observes matching HP, KO and winner with no debugger instruction or Count writes. Cartridge runtime, full authoritative state and actual human-player acceptance remain gates; no playable hardware patch has been generated.
 
 ## Offline verification
 

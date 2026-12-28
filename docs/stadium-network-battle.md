@@ -99,3 +99,5 @@ game asset or generated ROM is included.
 - Physical USB-host electrical qualification and actual N64/cartridge
   tests remain mandatory. No consumer release or public network service
   is authorized by this fixture.
+
+The subsequent [native ROM-installed clock fixture](stadium-native-clock.md) supersedes the per-draw debugger replacement and observes actual HP/KO convergence.
