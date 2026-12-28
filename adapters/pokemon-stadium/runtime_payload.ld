@@ -11,5 +11,6 @@ SECTIONS {
     .sl_mock_signal 0x803fe800 : { KEEP(*(.sl_mock_signal)) }
     .sl_config 0x803ff000 : { KEEP(*(.sl_config)) }
     .sl_status 0x803ff010 : { KEEP(*(.sl_status)) }
+    .sl_outcome 0x803ff020 : { KEEP(*(.sl_outcome)) }
     /DISCARD/ : { *(.reginfo) *(.MIPS.abiflags) *(.pdr) *(.gnu.attributes) *(.comment) }
 }

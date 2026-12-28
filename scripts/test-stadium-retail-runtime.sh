@@ -39,7 +39,7 @@ done
     -L"$debugger" -Wl,-rpath,"$debugger" -Wl,-l:libmupen64plus.so.2 -ldl -o "$work/inactive"
 "${CC:-cc}" -Wall -Wextra -Werror -Wshadow -Isrc -Itests -Iadapters/pokemon-stadium -I"$bundle/api" \
     adapters/pokemon-stadium/native_cart_smoke.c adapters/pokemon-stadium/emulator_link.c \
-    src/stadium_clock.c src/summerlink.c src/session.c src/auth.c src/provision.c tests/crypto_openssl.c \
+    src/stadium_clock.c src/stadium_action.c src/summerlink.c src/session.c src/auth.c src/provision.c tests/crypto_openssl.c \
     -L"$debugger" -Wl,-rpath,"$debugger" -Wl,-l:libmupen64plus.so.2 -ldl -lcrypto -o "$work/battle"
 cd "$bundle"
 mkdir "$work/inactive-config"
@@ -87,10 +87,15 @@ def parse(role):
     assert "Team commits 2, Trainer_AddPokemon 2, battle entries 1" in t
     assert int(result[2])>0 and int(result[7]) in (1,2)
     assert clock[1]==clock[6]=="0" and int(clock[4])>0 and int(clock[5])>0
-    assert inputs[:2]==("1",str(role)) and inputs[2]==inputs[3]==inputs[4]==clock[2]
+    semantic=get(t,r"Semantic menu polls (\d+) local battle polls (\d+) decisions (\d+) original commits (\d+) digest ([0-9a-f]{16}) sent/dropped (\d+)/(\d+)")
+    terminal=get(t,r"Native terminal result ([0-9a-f]{16}), end polls (\d+)/(\d+), terminal fill (\d+), sent/dropped (\d+)/(\d+)")
+    assert semantic[0]==clock[2] and int(semantic[1])>0 and int(semantic[2])>0 and int(semantic[3])>0
+    assert int(semantic[6])>0 and int(terminal[5])>0 and terminal[1]==terminal[2]==semantic[0] and terminal[3]=="0"
+    assert inputs[:2]==("1",str(role)) and inputs[2]==inputs[3]==inputs[4]
+    assert int(inputs[2])==int(semantic[0])+int(semantic[1])
     assert inputs[5:8]==("0","0","0")
-    print(f"Role {role}: {clock[2]} confirmed polls, {bus[0]} native reads, {bus[1]} native writes, {clock[4]} omitted UDP datagrams, {result[2]} turns, HP {hp[0]}/{hp[1]} -> {hp[2]}/{hp[3]}, winner {result[7]}")
-    return result,clock[0],inputs[2:],hp,native,get(t,r"Battle engine returned at sample (\d+)")
+    print(f"Role {role}: {clock[2]} confirmed menu polls, {semantic[1]} independent battle polls, {semantic[2]} semantic decisions, {bus[0]} native reads, {bus[1]} native writes, {clock[4]} omitted UDP datagrams, {result[2]} turns, HP {hp[0]}/{hp[1]} -> {hp[2]}/{hp[3]}, winner {result[7]}")
+    return result[2:8],clock[0],hp,semantic[2:5],terminal[0]
 assert parse(0)==parse(1),"Native peers diverged"
 for role in (0,1):
     text=(d/f"outage-{role}.log").read_text()

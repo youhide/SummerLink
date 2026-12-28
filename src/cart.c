@@ -76,7 +76,7 @@ sl_result sl_cart_step(sl_cart *s,uint64_t now) {
             if(!deadline(now,TRANSFER_LIMIT_US,&s->job_deadline)) return fail(s,SL_CART_ERR_CLOCK);
             return cmd(s,now,'m',RX_BUFFER,(uint32_t)s->rx_len,SL_CART_RX_START);
         }
-        if(s->ack_len || s->input_len) {
+        if(s->ack_len || s->terminal_len || s->input_len) {
             if(!deadline(now,TRANSFER_LIMIT_US,&s->job_deadline)) return fail(s,SL_CART_ERR_CLOCK);
             return cmd(s,now,'U',0,0,SL_CART_TX_STATUS);
         }
@@ -96,10 +96,11 @@ sl_result sl_cart_step(sl_cart *s,uint64_t now) {
         return SL_OK;
     case SL_CART_TX_STATUS:
         if(s->rsp[0]&BUSY) return poll_again(s,now,'U',SL_CART_TX_STATUS);
-        s->tx_is_ack=s->ack_len!=0;s->tx_len=s->tx_is_ack?s->ack_len:s->input_len;
+        s->tx_is_ack=s->ack_len!=0;bool terminal=!s->tx_is_ack&&s->terminal_len;
+        s->tx_len=s->tx_is_ack?s->ack_len:terminal?s->terminal_len:s->input_len;
         if(!s->tx_len) return idle(s,now);
-        memcpy(s->tx,s->tx_is_ack?s->ack:s->input,s->tx_len);
-        if(s->tx_is_ack) s->ack_len=0;else s->input_len=0;
+        memcpy(s->tx,s->tx_is_ack?s->ack:terminal?s->terminal:s->input,s->tx_len);
+        if(s->tx_is_ack)s->ack_len=0;else if(terminal)s->terminal_len=0;else s->input_len=0;
         s->offset=0;s->state=SL_CART_TX_COPY;return SL_OK;
     case SL_CART_TX_COPY:
         v=0;
@@ -143,6 +144,18 @@ sl_result sl_cart_queue_ack(sl_cart *s,const uint8_t *p,size_t n) {
         return SL_WAIT;
     }
     memcpy(s->ack,p,n);s->ack_len=n;return SL_OK;
+}
+sl_result sl_cart_queue_action(sl_cart *s,const uint8_t *p,size_t n) {
+    sl_action message;
+    if(s->state==SL_CART_FAILED||!sl_action_decode(p,n,&message))return SL_BAD;
+    if(s->terminal_len)return memcmp(s->terminal,p,n)?SL_WAIT:SL_OK;
+    memcpy(s->terminal,p,n);s->terminal_len=n;return SL_OK;
+}
+sl_result sl_cart_queue_terminal(sl_cart *s,const uint8_t *p,size_t n) {
+    sl_terminal message;
+    if(s->state==SL_CART_FAILED||!sl_terminal_decode(p,n,&message))return SL_BAD;
+    if(s->terminal_len)return memcmp(s->terminal,p,n)?SL_WAIT:SL_OK;
+    memcpy(s->terminal,p,n);s->terminal_len=n;return SL_OK;
 }
 sl_result sl_cart_queue_input(sl_cart *s,const uint8_t *p,size_t n) {
     if(s->state==SL_CART_FAILED || n<SL_INPUT_HEADER || n>SL_UDP_MAX || memcmp(p,SL_INPUT_MAGIC,4)) return SL_BAD;

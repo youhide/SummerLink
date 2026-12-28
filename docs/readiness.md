@@ -70,3 +70,7 @@ Use the staged [installation and first-run guide](getting-started.md) only after
 The [encrypted remote datagram foundation](remote-encryption.md) and [encrypted local rooms](../server/encrypted-room.md) are offline-tested, but public Internet operation remains blocked by network policy, provisioning, integration and independent security review.
 
 Universal retail-game integration, game/build negotiation, physical performance, reviewed encrypted Internet transport, matchmaking, RetroAchievements and cloud saves are not complete. Do not present those as available features. No separate cloud or paid infrastructure is required for the local validation path.
+
+## First retail game
+
+The [native Stadium cartridge endpoint](stadium-native-cartridge.md) has verified actual ordinary battles through virtual SC64/SLN3 and terminal native outage; the default real PI profile has zero physical calls. The [retail package and future bench acceptance](stadium-bench-start.md) separates source-only steps from hardware qualification and the still-disabled real retail activation. This does not change the hardware or public-release gate.

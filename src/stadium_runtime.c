@@ -24,8 +24,14 @@ sl_result sl_stadium_runtime_start(sl_stadium_runtime *s,uint64_t session,unsign
     s->next_send=now;
     return SL_OK;
 }
+sl_result sl_stadium_runtime_enter_actions(sl_stadium_runtime *s){
+    if(!s->started||s->failed||s->waiting)return fail(s);
+    s->semantic_mode=true;
+    s->cart.input_len=0;
+    return SL_OK;
+}
 sl_result sl_stadium_runtime_poll(sl_stadium_runtime *s,sl_input sample,uint64_t now) {
-    if(!s->started||s->failed||s->waiting||now<s->last_time||UINT64_MAX-now<POLL_LIMIT_US)
+    if(!s->started||s->failed||s->semantic_mode||s->waiting||now<s->last_time||UINT64_MAX-now<POLL_LIMIT_US)
         return fail(s);
     s->last_time=now;
     s->deadline=now+POLL_LIMIT_US;
@@ -33,6 +39,17 @@ sl_result sl_stadium_runtime_poll(sl_stadium_runtime *s,sl_input sample,uint64_t
     s->waiting=true;
     s->captured=false;
     return SL_OK;
+}
+static bool receive_action(void *ctx,const uint8_t *packet,size_t n){
+    sl_stadium_runtime *s=ctx;sl_action a;
+    if(!sl_action_decode(packet,n,&a)||a.session!=s->game.lockstep.session||a.role!=1-s->game.player)return false;
+    if(s->action_pending)return sl_action_same(&s->remote_action,&a);
+    s->remote_action=a;s->action_pending=true;return true;
+}
+sl_result sl_stadium_runtime_take_action(sl_stadium_runtime *s,sl_action *out){
+    if(s->failed||!out)return SL_BAD;
+    if(!s->action_pending)return SL_WAIT;
+    *out=s->remote_action;s->action_pending=false;return SL_OK;
 }
 sl_result sl_stadium_runtime_step(sl_stadium_runtime *s,uint64_t now,sl_input confirmed[2]) {
     if(!s->started||s->failed||!confirmed||now<s->last_time)return fail(s);
@@ -44,15 +61,17 @@ sl_result sl_stadium_runtime_step(sl_stadium_runtime *s,uint64_t now,sl_input co
     size_t n;
     sl_result r=sl_cart_take(&s->cart,packet,&n);
     if(r==SL_OK){
-        if(sl_game_remote(&s->game,packet,n,ack)!=SL_OK||
-           sl_cart_queue_ack(&s->cart,ack,sizeof ack)!=SL_OK)return fail(s);
+        if(n>=SL_APP_HEADER+4&&!memcmp(packet+SL_APP_HEADER,SL_ACTION_MAGIC,4))
+            r=sl_app_receive(&s->game.control,packet,n,receive_action,s,ack);
+        else r=sl_game_remote(&s->game,packet,n,ack);
+        if(r!=SL_OK||sl_cart_queue_ack(&s->cart,ack,sizeof ack)!=SL_OK)return fail(s);
     }else if(r==SL_BAD)return fail(s);
     if(s->waiting&&!s->captured){
         r=sl_game_capture(&s->game,s->sample);
         if(r==SL_BAD)return fail(s);
         if(r==SL_OK){s->captured=true;s->next_send=now;}
     }
-    if(now>=s->next_send){
+    if(!s->semantic_mode&&now>=s->next_send){
         if(UINT64_MAX-now<SEND_INTERVAL_US)return fail(s);
         s->next_send=now+SEND_INTERVAL_US;
         n=sl_game_inputs(&s->game,packet);

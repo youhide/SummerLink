@@ -6,12 +6,14 @@ import os
 import stat
 import struct
 from patch import digest,publish,read_rom
-from stadium_diagnostic import checksum_6103
+from stadium_diagnostic import checksum_6103,branch_target
+from stadium import encode_jal
 from stadium_runtime_diagnostic import make_runtime_diagnostic,SECTIONS,PROBE_ROM
 
-RUNTIME_SHA="8482ca8818f0a9be5c73617ce8562dbf70f11d9dad8dfd143a9d82fffc87126c"
-MOCK_SHA="a73fec415769c84f507e78ae70e881ac6a3a9069bf5c27914e913367110ef463"
+RUNTIME_SHA="f0af2486d8d3692aa3853fdd0d4eeb0c6de910610ea825a5d5e355993a05738a"
+MOCK_SHA="795803a01ccab531f61cc253b10b8484f2d8184e9d9b6cfff04295308fd7f70f"
 GATE_SHA="828a494d45b368cea561419da6696d40f97891ba919530da8d9982dc53b0d6d4"
+ANIMATION_SHA="e698b981bec909921ef46820a60277c6f96f5ebd697345f7d61a0fb1d0713cb4"
 FULL_LOADER={
     "ram":"8db9fec1964df3945f22d83b0d74ed22ccb4a1336dddd1337410910f147844b7",
     "cache_args":"9ea8a64f27d79216fba7fcc01e845c1aa6a98a3e6626499c3466d5dc80649d01",
@@ -26,7 +28,7 @@ def make_retail(source,input_dir,clock_dir,probe_dir,full_dir,payload_dir,config
             raise ValueError("Unexpected original full runtime loader")
         output[offset:offset+12]=p
     p=bytearray((payload_dir/("mock.bin" if configuration is not None else "runtime.bin")).read_bytes())
-    if len(p)!=0xf014 or digest(p)!=(MOCK_SHA if configuration is not None else RUNTIME_SHA) or any(p[0xf000:0xf014]):
+    if len(p)!=0xf034 or digest(p)!=(MOCK_SHA if configuration is not None else RUNTIME_SHA) or any(p[0xf000:0xf034]):
         raise ValueError("Unexpected inactive native runtime payload")
     if configuration is not None:
         role,session=configuration
@@ -39,6 +41,47 @@ def make_retail(source,input_dir,clock_dir,probe_dir,full_dir,payload_dir,config
     if len(gate)!=48 or digest(gate)!=GATE_SHA:
         raise ValueError("Unexpected original native input gate")
     output[0x599a0:0x599a0+96]=gate+bytes(96-len(gate))
+    # Every direct Count call in the exact battle fragment's code range.
+    # The three baseline targets already redirect; animation uses an independent
+    # domain and the second AI call joins the existing AI domain.
+    from stadium_clock_diagnostic import BASE
+    pads=((0x50D54,12),(0x5F024,8))
+    for off,n in pads:
+        if any(source[off:off+n]) or any(output[off:off+n]) or struct.unpack_from(">II",source,off-8)!=(0x03E00008,0):
+            raise ValueError("Unsafe animation clock pad")
+    for pos in range(0x1000,0x66D00,4):
+        target=branch_target(struct.unpack_from(">I",source,pos)[0],pos+BASE)
+        if target is not None and any(a+BASE<=target<a+BASE+n for a,n in pads):
+            raise ValueError("Incoming branch into animation clock pad")
+    animation=(payload_dir/"animation-clock.bin").read_bytes()
+    if len(animation)!=12 or digest(animation)!=ANIMATION_SHA:
+        raise ValueError("Unexpected original animation clock dispatch")
+    output[0x50D54:0x50D54+12]=animation
+    fragment=0x2EACD0
+    vram=0x84300000
+    count_word=encode_jal(vram,0x8005BE40)
+    sites=[vram+i-fragment for i in range(fragment,fragment+0x90000,4)
+           if struct.unpack_from(">I",source,i)[0]==count_word]
+    if sites!=[0x8430C390,0x8436F740,0x8436F7F0,0x8437685C,0x84376940]:
+        raise ValueError("Unexpected direct Count call set")
+    for pc,target in ((0x8430C390,0x80050154),(0x8437685C,0x8001B164)):
+        struct.pack_into(">I",output,fragment+pc-vram,encode_jal(pc,target))
+    # Original external render call records native outcome; original
+    # resident pool-pop call marks the native end boundary before freeing.
+    for pc,target,replacement,off in (
+        (0x84300F28,0x800150B4,0x803F0010,fragment+0xF28),
+        (0x8002A1E0,0x80002838,0x803F0018,0x8002A1E0-BASE)):
+        if struct.unpack_from(">I",source,off)[0]!=encode_jal(pc,target):
+            raise ValueError("Terminal observation call revision mismatch")
+        struct.pack_into(">I",output,off,encode_jal(pc,replacement))
+    for pc,target,replacement in (
+        (0x8430F930,0x8430F794,0x803F0028),
+        (0x8430F98C,0x8430F794,0x803F0030),
+        (0x8430F9B8,0x8430CD0C,0x803F0020)):
+        off=fragment+pc-vram
+        if struct.unpack_from(">I",source,off)[0]!=encode_jal(pc,target):
+            raise ValueError("Semantic action collection/commit revision mismatch")
+        struct.pack_into(">I",output,off,encode_jal(pc,replacement))
     struct.pack_into(">II",output,0x10,*checksum_6103(output))
     return bytes(output)
 

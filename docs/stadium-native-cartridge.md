@@ -97,6 +97,68 @@ The native cart startup deadline is armed on the first actual controller
 poll, not during early ROM/audio initialization. This corrects a real
 early-boot timeout exposed by the integrated emulator test.
 
+## Native semantic battle boundary
+
+The initial raw-SI transport also completed one six-rental match: 20,644
+confirmed polls per peer, twelve team additions, 28 turns and 50 processing
+calls; ten distinct KOs (roster masks `3f/0f`), five/four replacements,
+HP 126/126 → 0/122 and winner 2. This was not enough: a second six-rental
+run consumed identical raw-input streams for 38,379 polls but selected
+different replacement slots, diverged in HP/RNG and timed out without a
+winner. The raw input digest cannot establish game-state agreement.
+
+The current virtual profile therefore uses confirmed raw input only
+before battle starts. Once the exact Rev 2 battle overlay is active,
+each peer samples its own controller independently. The original game
+collects the local legal action and generates an uncommitted placeholder
+for the remote side. Before the original move/switch commit routines,
+a native barrier exchanges both roles' semantic selections and verifies
+the decision ordinal, active-role mask, session identity and canonical
+pre-state digest. It validates moves/PP/disabled slots, living roster
+slots and forced actions against the original active game state. A
+one-sided decision carries an explicit PASS for the other role. No
+remote selection is committed until the current pair agrees; abnormal
+choices, mismatched identity/state and bounded timeouts stop execution.
+The digest includes stable numeric party and active-battle state and the
+native authoritative RNG domains, but is not a hash of all RAM. Timed
+battle rules, voluntary forfeit and unverified special move/effect paths
+are outside this acceptance.
+
+The separate `SAC1` native cartridge action and `SLT0` outcome/end
+events use the existing bounded SC64 application channel. The Linux
+reference peers use distinct `SAX1` and `SLT1` HMAC-authenticated UDP
+domains with fresh session nonces, role binding, replay checks and
+bounded retransmission. The virtual path is not yet integrated into
+the production ESP32-S3 firmware; this is a retail emulator acceptance,
+not a physically deployable image.
+
+The first native semantic match completed from normal menu input
+through the original battle return on both independent roles:
+
+| Observation | Role 0 | Role 1 |
+|---|---:|---:|
+| Confirmed menu polls | 1,814 | 1,814 |
+| Independent battle controller polls | 2,331 | 2,331 |
+| Native semantic decisions / original commits | 4 / 8 | 4 / 8 |
+| Semantic decisions digest | ddb956bd4eae4a1d | ddb956bd4eae4a1d |
+| Native outcome digest | 3245e94347355f32 | 3245e94347355f32 |
+| Action datagrams deliberately omitted | 8 | 14 |
+| Terminal datagrams deliberately omitted | 8 | 4 |
+| HP / observed winner | 126/126 → 0/126; 2 | 126/126 → 0/126; 2 |
+| Native outcome/end events | 1/1 | 1/1 |
+| Native input, clock and transport errors | 0 | 0 |
+
+Neither peer received raw remote controller input during battle. Their
+raw physical-controller digests intentionally differ. Only the semantic
+state and outcome must agree. The exact same runtime's inactive profile
+preserved all 574 original controller polls across 600 frames, made zero
+physical PI calls and matched digest `784cb342e1c96005`. On a complete
+menu transport outage, both peers released exactly 32 polls and withheld
+poll 33 without fallback. Portable coverage validates 4,096 two-role
+decisions, duplicates/conflicts and masked replacement, plus independent
+authenticated loopback decision and end exchanges under deliberate
+packet loss and pre-state mismatch.
+
 ## Reproduce privately
 
 The original freestanding build uses GNU MIPS GCC 14.2.0 and binutils 2.44
@@ -122,10 +184,11 @@ human-player UX.
 
 ## Remaining acceptance gates
 
-- The game-specific runtime currently gates each raw SI controller poll,
-  not a generally established authoritative simulation tick for all retail
-  paths. Verify asymmetric waiting, scheduler/timer behavior, more rental
-  battle seeds/rules, and additional actual state comparisons.
+- Verify more six-rental semantic replacement matches, additional
+  authoritative move/effect state and independent scheduling, as well as
+  actual non-loopback transport. A single ordinary battle is not universal
+  compatibility. No production bridge support for the new semantic domains
+  is enabled yet.
 - Integrate complete interactive human controllers and controlled session
   setup/abort without relying on a private test script. Validate isolation
   across game resets and unrelated activity.

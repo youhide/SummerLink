@@ -3,7 +3,7 @@
 > [!CAUTION]
 > **Engineering-only procedure.** No bridge/cartridge combination is physically qualified for public use. General users should stop after the offline source-build section; no hardware is required. The remaining steps are a supervised validation plan for an engineering bench with independently reviewed electrical protection, not a consumer installation guide. An incorrect USB power path can damage hardware. See the [compatibility matrix and release gate](hardware.md#compatibility-and-release-gate).
 
-SummerLink connects a cooperating Nintendo 64 homebrew game to another copy of the same game through SummerCart64 and an ESP32-S3 bridge. Both games execute locally. The network carries authenticated controller input, not video or ROM data.
+SummerLink's cooperating N64 demo is the first physical engineering target through SummerCart64 and an ESP32-S3 bridge. The [Pokémon Stadium native retail endpoint](stadium-native-cartridge.md) separately completes actual battles through a virtual SC64 bus in Linux; follow its [retail package and future bench gate](stadium-bench-start.md), not the homebrew procedure, for that target. Both games execute locally. The network carries authenticated controller input, not video or ROM data.
 
 **Development status:** the Linux preflight and official ESP-IDF cross-builds pass. No physical bridge, cartridge, console, private-interface session or enclosure fit has been verified. There is no ready-to-flash release, universal retail-game support or Internet matchmaking service. Follow the gates below in order; a passing build is not permission to connect an unreviewed board.
 

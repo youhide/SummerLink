@@ -104,7 +104,11 @@ int main(void){
     }
     assert(ticks[0]==256&&ticks[1]==256&&loss>0&&waits>0);
     printf("Retail cart runtime: 256 confirmed polls per role, %u omitted windows, %u wait steps, no synthetic fallback\n",loss,waits);
-    sl_stadium_runtime_abort(&s[0]);assert(sl_stadium_runtime_poll(&s[0],sample(0,0),now)==SL_BAD);
+    assert(sl_stadium_runtime_enter_actions(&s[0])==SL_OK);
+    assert(s[0].semantic_mode&&!s[0].cart.input_len&&!s[0].waiting);
+    assert(sl_stadium_runtime_poll(&s[0],sample(0,0),now)==SL_BAD);
+    assert(s[0].failed);
+    sl_stadium_runtime_abort(&s[0]);
     assert(sl_stadium_runtime_poll(&s[1],sample(1,256),now)==SL_OK);
     assert(sl_stadium_runtime_step(&s[1],now+5000000,(sl_input[2]){{0}})==SL_BAD);
     assert(s[1].failed);

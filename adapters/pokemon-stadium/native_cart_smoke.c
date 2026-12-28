@@ -12,7 +12,8 @@
 #include "stadium_clock.h"
 static unsigned count,network_enabled,network_failed,outage_at,outage_seen,delay_ops;
 static sl_emulator_link link;
-static sl_stadium_clock clock_service;
+static sl_stadium_clock clock_service,animation_service;
+static uint64_t animation_digest=UINT64_C(14695981039346656037);
 static unsigned clock_active,clock_errors,native_checks,native_seeded;
 static const uint32_t native_entry[3]={0x8000b444,0x8000d984,0x8001b164};
 static const uint32_t native_state[3]={0x80050cd4,0x80050dd4,0x800510f4};
@@ -28,6 +29,11 @@ static void native_seed(uint32_t overlay){
       if(DebugMemRead32(native_state[i])!=clock_service.state[i]||DebugMemRead32(native_state[i]+4)){
         fprintf(stderr,"Native boot seed mismatch %08x\n",native_state[i]);abort();}
     }
+    if(DebugMemRead32(overlay+0xc390)!=jal(0x80050154)||
+       DebugMemRead32(overlay+0x7685c)!=jal(native_entry[2])||
+       DebugMemRead32(0x8005e424)!=animation_service.state[0]||
+       DebugMemRead32(0x8005e428)!=0)abort();
+    if(DebugMemRead32(overlay+0xf930)!=jal(0x803f0028)||DebugMemRead32(overlay+0xf98c)!=jal(0x803f0030)||DebugMemRead32(overlay+0xf9b8)!=jal(0x803f0020))abort();
     native_seeded=1;
 }
 static void native_compare(void){
@@ -36,6 +42,7 @@ static void native_compare(void){
         if(DebugMemRead32(native_state[i])!=clock_service.state[i]||
            DebugMemRead32(native_state[i]+4)!=clock_service.draws[i]){clock_errors++;abort();}
     }
+    if(DebugMemRead32(0x8005e424)!=animation_service.state[0]||DebugMemRead32(0x8005e428)!=animation_service.draws[0])abort();
     native_checks++;
 }
 static uint64_t deterministic_digest=UINT64_C(14695981039346656037);
@@ -43,11 +50,13 @@ static unsigned mode,role,staged,consumed,substitute_errors,raw_pointer_errors,t
 static unsigned scene,scene_start,pending_loader,team_base,handler,handler_start;
 static const unsigned rental_offsets[]={0x2208,0x2284,0x23e4,0x2b1c,0x4e2c,0x7060,0xaa28,0xa2a8,0x7bf4,0x71b0,0x2ed8,0xc388,0xd77c,0xf89c};
 static unsigned rental_hits[14];
-static unsigned battle_base,battle_hits[13],winner_seen,battle_returned,ko_seen;
-static const unsigned battle_offsets[]={0x0e88,0x0fbc,0x28734,0x20108,0x726d0,0x6f740,0x6f748,0x6f7f0,0x6f7f8,0x76940,0x76948,0xe1cc,0xf27c};
+static unsigned battle_base,battle_hits[17],winner_seen,battle_returned,ko_seen;
+static const unsigned battle_offsets[]={0x0e88,0x0fbc,0x28734,0x20108,0x726d0,0x6f740,0x6f748,0x6f7f0,0x6f7f8,0x76940,0x76948,0xe1cc,0xf27c,0xc398,0x76864,0xe490,0xeb1c};
 static uint64_t rng_digest=UINT64_C(14695981039346656037),state_digest=UINT64_C(14695981039346656037);
 static uint32_t want[2];
 #include "session.h"
+#include "stadium_terminal.h"
+static uint64_t outcome_digest(unsigned winner);
 #include <string.h>
 #include <time.h>
 static struct {
@@ -55,15 +64,52 @@ static struct {
     uint32_t arg[2],rsp[2],sequence,release_after;
     uint8_t rx[128],tx[128],queued[SL_UDP_MAX];
     size_t pending,received,queued_len;
-    unsigned reads,writes,windows,acks,keys;
+    unsigned reads,writes,windows,acks,keys,outcomes,ends;
 } mock;
 static uint32_t network_pair[2];
+static sl_action action_pair[2];
+static unsigned semantic_events,actual_commits,semantic_local_polls,menu_polls;
+static uint64_t action_digest=UINT64_C(14695981039346656037);
+static uint32_t raw_local;
 static uint64_t host_ms(void){
     struct timespec t;
     if(clock_gettime(CLOCK_MONOTONIC,&t))abort();
     return (uint64_t)t.tv_sec*1000+(uint64_t)t.tv_nsec/1000000;
 }
 static void native_out(size_t n){
+    if(n==SL_ACTION_SIZE&&!memcmp(mock.tx,SL_ACTION_MAGIC,4)){
+        sl_action local,remote;
+        if(!sl_action_decode(mock.tx,n,&local)||local.session!=link.lockstep.session||local.role!=role||
+           !sl_emulator_link_action(&link,&local,&remote)||mock.queued_len)abort();
+        action_pair[role]=local;action_pair[1-role]=remote;
+        semantic_events++;
+        for(unsigned i=0;i<2;i++){
+            action_digest=(action_digest^action_pair[i].digest)*UINT64_C(1099511628211);
+            action_digest=(action_digest^((uint32_t)action_pair[i].kind<<8|action_pair[i].slot))*UINT64_C(1099511628211);
+        }
+        mock.queued_len=sl_action_encode(mock.queued,&remote);
+        printf("Semantic decision %u mask %u choices %u:%u / %u:%u digest %016llx in poll %u\n",local.decision,local.mask,
+           action_pair[0].kind,action_pair[0].slot,action_pair[1].kind,action_pair[1].slot,(unsigned long long)local.digest,staged);fflush(stdout);
+        return;
+    }
+    if(n==SL_TERMINAL_SIZE&&!memcmp(mock.tx,SL_TERMINAL_MAGIC,4)){
+        sl_terminal event;
+        if(!sl_terminal_decode(mock.tx,n,&event)||event.session!=link.lockstep.session||event.role!=role)abort();
+        if(event.type==SL_TERMINAL_OUTCOME){
+            uint64_t actual=outcome_digest(event.winner);
+            if(actual!=event.digest||event.frame>link.exchanged||
+               !sl_emulator_link_mark_outcome(&link,event.winner,event.digest))abort();
+            mock.outcomes++;
+            printf("Native SC64 outcome event %016llx winner %u at poll %u\n",(unsigned long long)event.digest,event.winner,event.frame);fflush(stdout);
+        }else{
+            if(!link.outcome_ready||event.digest!=link.outcome||event.winner!=link.winner||
+               event.frame!=link.exchanged||!sl_emulator_link_finish(&link))abort();
+            mock.ends++;
+            printf("Native SC64 end event %016llx polls %u/%u terminal fill %u sent/dropped %u/%u\n",
+                (unsigned long long)event.digest,link.end_frame,link.remote_end_frame,link.terminal_fill,link.terminal_sent,link.terminal_dropped);fflush(stdout);
+        }
+        return;
+    }
     if(n==SL_APP_HEADER&&!memcmp(mock.tx,"SLA1",4)){
         sl_result r=sl_app_ack(&mock.sender,mock.tx,n);
         if(r!=SL_OK&&r!=SL_STALE){fprintf(stderr,"Mock app ack %d\n",r);abort();}
@@ -138,6 +184,7 @@ static bool sc64_write(uint32_t addr,uint32_t value){
     for(unsigned j=0;j<4;j++)mock.tx[i+j]=(uint8_t)(value>>(24-8*j));
     return true;
 }
+static uint64_t outcome_digest(unsigned winner);
 static void mock_signal(void){
     const uint32_t m=0x803fe000;
     uint32_t seq=DebugMemRead32(m),op=DebugMemRead32(m+4),addr=DebugMemRead32(m+8),value=DebugMemRead32(m+12);
@@ -157,6 +204,32 @@ static uint32_t active_state(unsigned side){
     if(ram_range(team,0x21c) && DebugMemRead8(team+1)==side)return p+0x654;
  }
  return 0;
+}
+static uint64_t outcome_digest(unsigned winner){
+    uint64_t digest=(UINT64_C(14695981039346656037)^winner)*UINT64_C(1099511628211);
+    unsigned seen=0;
+    for(unsigned role_index=0;role_index<2;role_index++){
+        for(unsigned slot=0;slot<4;slot++){
+            uint32_t team=0x800ae674+0x21c*slot;
+            unsigned num=DebugMemRead8(team+2);
+            if(DebugMemRead8(team+1)!=role_index||!DebugMemRead8(team)||!num||num>6)continue;
+            seen|=1u<<role_index;
+            digest=(digest^num)*UINT64_C(1099511628211);
+            for(unsigned i=0;i<num;i++){
+                uint32_t mon=team+0x1c+0x54*i;
+                const unsigned fields[]={0,2,3,5,0x20,0x21,0x22,0x23};
+                for(unsigned j=0;j<sizeof fields/sizeof fields[0];j++)
+                    digest=(digest^DebugMemRead8(mon+fields[j]))*UINT64_C(1099511628211);
+            }
+            break;
+        }
+    }
+    if(seen!=3)abort();
+    for(unsigned i=0;i<3;i++){
+        digest=(digest^clock_service.state[i])*UINT64_C(1099511628211);
+        digest=(digest^clock_service.draws[i])*UINT64_C(1099511628211);
+    }
+    return digest;
 }
 static uint32_t battle_button(unsigned side,unsigned n){
  static const uint32_t move_button[]={0x00080000,0x00010000,0x00040000,0x00020000};
@@ -186,16 +259,16 @@ static void (*set_frame)(unsigned);
 static void (*set_local_pad)(uint32_t);
 static uint64_t input_digest=UINT64_C(14695981039346656037);
 static unsigned input_ptr,input_samples,pa1_errors,pa2_errors,return_mismatch;
-static const unsigned addresses[]={0x80005ab0,0x80005ae4,0x80058fd4,0x800290d4,0x8002eec8,0x8002a08c,0x80001370,0x80005aec,0x80058da0,0x80005d48,0x8005b950,0x800293ec,0x80029848,0x80029944,0x80029be0,0x8002ae08,0x8002a690,0x84002ae8,0x80029f98,0x80029fd4,0x8002a010,0x8002a128,0x8002a198,0x8002a1d8,0x8002b720,0x8002b860,0x8002b8a8,0x80029040,0x8002a018,0x8002a1e0};
+static const unsigned addresses[]={0x80005ab0,0x80005ae4,0x80058fd4,0x800290d4,0x8002eec8,0x8002a08c,0x80001370,0x80005aec,0x80058da0,0x80005d48,0x8005b950,0x800293ec,0x80029848,0x80029944,0x80029be0,0x8002ae08,0x8002a690,0x84002ae8,0x80029f98,0x80029fd4,0x8002a010,0x8002a128,0x8002a198,0x8002a1d8,0x8002b720,0x8002b860,0x8002b8a8,0x80029040,0x8002a018,0x8002a1e8};
 static unsigned hits[30], ram_call_matches, pad_zero, pad_trampoline;
 static void dbg_init(void){
- if(DebugBreakpointCommand(M64P_BKP_CMD_ADD_ADDR,0x803fe800,NULL)<0||DebugBreakpointCommand(M64P_BKP_CMD_ADD_ADDR,0x80005a98,NULL)<0||DebugBreakpointCommand(M64P_BKP_CMD_ADD_ADDR,0x803f20a8,NULL)<0)abort();
+ if(DebugBreakpointCommand(M64P_BKP_CMD_ADD_ADDR,0x803fe800,NULL)<0||DebugBreakpointCommand(M64P_BKP_CMD_ADD_ADDR,0x80005a98,NULL)<0||DebugBreakpointCommand(M64P_BKP_CMD_ADD_ADDR,0x803f2b78,NULL)<0)abort();
  for(unsigned i=0;i<30;i++)if(DebugBreakpointCommand(M64P_BKP_CMD_ADD_ADDR,addresses[i],NULL)<0)abort();
  if(DebugSetRunState(M64P_DBG_RUNSTATE_RUNNING)!=M64ERR_SUCCESS)abort();
 }
 static void dbg_update(unsigned pc){
  if(pc==0x803fe800)mock_signal();
- if(pc==0x803f20a8){
+ if(pc==0x803f2b78){
    unsigned status=DebugMemRead32(0x803ff010);
    if(outage_at&&status==3&&link.exchanged==outage_at&&consumed==outage_at&&staged==outage_at+1){
       outage_seen=1;
@@ -218,29 +291,49 @@ static void dbg_update(unsigned pc){
    if(pending_loader==23){
      battle_base=(uint32_t)regs[2];
      if(sl_stadium_clock_init(&clock_service,network_enabled?link.lockstep.session:123,1)!=SL_OK||
-        sl_stadium_clock_begin(&clock_service,0)!=SL_OK)abort();
+        sl_stadium_clock_begin(&clock_service,0)!=SL_OK||
+        sl_stadium_clock_init(&animation_service,link.lockstep.session,2)!=SL_OK||
+        sl_stadium_clock_begin(&animation_service,0)!=SL_OK)abort();
      clock_active=1;
      native_seed(battle_base);
-     for(unsigned i=0;i<13;i++)if(DebugBreakpointCommand(M64P_BKP_CMD_ADD_ADDR,battle_base+battle_offsets[i],NULL)<0)abort();
+     for(unsigned i=0;i<17;i++)if(DebugBreakpointCommand(M64P_BKP_CMD_ADD_ADDR,battle_base+battle_offsets[i],NULL)<0)abort();
    }
    pending_loader=0;
  }
  if(pc==addresses[29] && battle_base){
    native_compare();
+   if(DebugMemRead32(0x803ff030)!=1||!link.outcome_ready||mock.ends!=1||mock.outcomes!=1){
+      fprintf(stderr,"Native end rendezvous failed at %u\n",staged);abort();}
+   printf("Native terminal result %016llx, end polls %u/%u, terminal fill %u, sent/dropped %u/%u\n",
+      (unsigned long long)link.outcome,link.end_frame,link.remote_end_frame,link.terminal_fill,link.terminal_sent,link.terminal_dropped);fflush(stdout);
    battle_returned=1;printf("Battle engine returned at sample %u\n",staged);fflush(stdout);
-   for(unsigned i=0;i<13;i++)DebugBreakpointCommand(M64P_BKP_CMD_REMOVE_ADDR,battle_base+battle_offsets[i],NULL);
+   for(unsigned i=0;i<17;i++)DebugBreakpointCommand(M64P_BKP_CMD_REMOVE_ADDR,battle_base+battle_offsets[i],NULL);
    battle_base=0;
    CoreDoCommand(M64CMD_STOP,0,NULL);
  }
  if(battle_base){
-   for(unsigned i=0;i<13;i++)if(pc==battle_base+battle_offsets[i]){
+   for(unsigned i=0;i<17;i++)if(pc==battle_base+battle_offsets[i]){
      battle_hits[i]++;
-     if(i==6||i==8||i==10){
+     if(i==15||i==16){
+       int64_t *r=DebugGetCPUDataPtr(M64P_CPU_REG_REG);
+       uint32_t p=(uint32_t)r[4],team=DebugMemRead32(p+0x724),state=p+0x654;
+       if(!ram_range(p,0xa0c)||!ram_range(team,0x21c))abort();
+       unsigned side=DebugMemRead8(team+1);
+       if(side>1||!semantic_events)abort();
+       sl_action a=action_pair[side];
+       if(a.kind!=SL_ACTION_PASS){
+          unsigned slot=DebugMemRead32(state+(i==15?0x18:0x14));
+          unsigned command=DebugMemRead32(state+4);
+          if(slot!=a.slot||(i==15?(a.kind!=SL_ACTION_SWITCH||command!=2):(a.kind==SL_ACTION_SWITCH||command!=1)))abort();
+       }
+       actual_commits++;
+     }
+     if(i==6||i==8||i==10||i==13||i==14){
        int64_t *regs=DebugGetCPUDataPtr(M64P_CPU_REG_REG);
-       rng_digest=(rng_digest^(uint32_t)regs[2])*UINT64_C(1099511628211);
+       if(i!=13)rng_digest=(rng_digest^(uint32_t)regs[2])*UINT64_C(1099511628211);
        uint32_t replacement;
-       if(!clock_active||sl_stadium_clock_read(&clock_service,(sl_stadium_domain)(i==6?0:i==8?1:2),&replacement)!=SL_OK){clock_errors++;CoreDoCommand(M64CMD_STOP,0,NULL);}
-       else {if((uint32_t)regs[2]!=replacement){fprintf(stderr,"Native Count divergence %08x != %08x\n",(uint32_t)regs[2],replacement);clock_errors++;abort();}native_compare();deterministic_digest=(deterministic_digest^replacement)*UINT64_C(1099511628211);}
+       if(!clock_active||sl_stadium_clock_read(i==13?&animation_service:&clock_service,(sl_stadium_domain)(i==6||i==13?0:i==8?1:2),&replacement)!=SL_OK){clock_errors++;CoreDoCommand(M64CMD_STOP,0,NULL);}
+       else {if((uint32_t)regs[2]!=replacement){fprintf(stderr,"Native Count divergence %08x != %08x\n",(uint32_t)regs[2],replacement);clock_errors++;abort();}native_compare();if(i==13)animation_digest=(animation_digest^replacement)*UINT64_C(1099511628211);else deterministic_digest=(deterministic_digest^replacement)*UINT64_C(1099511628211);}
      }
      if(i==0){
        uint32_t p=DebugMemRead32(battle_base+0x902d0);
@@ -293,6 +386,7 @@ static void dbg_update(unsigned pc){
    }
    pa1_errors+=DebugMemRead8(input_ptr+4)!=0;
    pa2_errors+=DebugMemRead8(input_ptr+10)!=0;
+   raw_local=readpad(0x800a7510);
    input_samples++;
  }
  if(pc==0x80005a98){
@@ -342,7 +436,8 @@ static void dbg_update(unsigned pc){
    if(DebugMemRead32(0x803ff010)!=2){fprintf(stderr,"Native runtime not active at %u\n",staged);abort();}
    if(clock_active){
      native_compare();
-     if(sl_stadium_clock_end(&clock_service)!=SL_OK||sl_stadium_clock_begin(&clock_service,clock_service.next_tick)!=SL_OK)abort();
+     if(sl_stadium_clock_end(&clock_service)!=SL_OK||sl_stadium_clock_begin(&clock_service,clock_service.next_tick)!=SL_OK||
+        sl_stadium_clock_end(&animation_service)!=SL_OK||sl_stadium_clock_begin(&animation_service,animation_service.next_tick)!=SL_OK)abort();
    }
    staged++;
  }
@@ -350,7 +445,16 @@ static void dbg_update(unsigned pc){
    int64_t *reg=DebugGetCPUDataPtr(M64P_CPU_REG_REG);
    if((uint32_t)reg[31]==0x80005af4){
      unsigned p0=readpad(0x800a7510),p1=readpad(0x800a7516);
-     if(p0!=network_pair[0] || p1!=network_pair[1] || link.exchanged!=staged)substitute_errors++;
+     if(scene==23&&battle_hits[0]>0){
+       semantic_local_polls++;
+       uint32_t expected=winner_seen?0:raw_local;
+       /* Native outcome may latch just before host's next frame observer. */
+       if(DebugMemRead32(0x803ff020)==1)expected=0;
+       if((role?p1:p0)!=expected||(role?p0:p1)!=0)substitute_errors++;
+     }else{
+       menu_polls++;
+       if(p0!=network_pair[0]||p1!=network_pair[1]||link.exchanged!=menu_polls)substitute_errors++;
+     }
      override_digest=(override_digest^p0)*UINT64_C(1099511628211);
      override_digest=(override_digest^p1)*UINT64_C(1099511628211);
      consumed++;
@@ -428,7 +532,9 @@ int main(int argc,char **argv){
  printf("Battle counts: frame %u phase %u turn %u process %u random %u accuracy %u AI %u winner %u, native clock %016llx phase digest %016llx\n",battle_hits[0],battle_hits[2],battle_hits[3],battle_hits[4],battle_hits[6],battle_hits[8],battle_hits[10],winner_seen,(unsigned long long)rng_digest,(unsigned long long)state_digest);
  printf("Nonzero active battle inputs role %u count %u\n",role,active_inputs[role]);
  printf("HP initial %u/%u final %u/%u changes %u KOs %u returned %u\n",hp_initial[0],hp_initial[1],hp_last[0],hp_last[1],hp_changes,ko_seen,battle_returned);
- printf("Mock SC64 reads %u writes %u native windows %u ACKs %u unlock words %u\n",mock.reads,mock.writes,mock.windows,mock.acks,mock.keys);
+ printf("Semantic menu polls %u local battle polls %u decisions %u original commits %u digest %016llx sent/dropped %u/%u\n",menu_polls,semantic_local_polls,semantic_events,actual_commits,(unsigned long long)action_digest,link.action_sent,link.action_dropped);
+ printf("Mock SC64 reads %u writes %u native windows %u ACKs %u unlock words %u outcome/end events %u/%u\n",mock.reads,mock.writes,mock.windows,mock.acks,mock.keys,mock.outcomes,mock.ends);
+ printf("Animation native draws %u digest %016llx additional AI draws %u\n",battle_hits[13],(unsigned long long)animation_digest,battle_hits[14]);
  printf("Native ROM seeded %u, independent state comparisons %u\n",native_seeded,native_checks);
  printf("Deterministic clock %016llx errors %u, network exchanges %u attempted %u drops %u received %u failures %u\n",(unsigned long long)deterministic_digest,clock_errors,link.exchanged,link.attempted,link.dropped,link.received,network_failed);
  printf("Team commits %u, Trainer_AddPokemon %u, battle entries %u\n",rental_hits[10],hits[26],hits[23]);

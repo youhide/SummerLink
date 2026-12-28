@@ -16,13 +16,13 @@ static const unsigned addresses[]={0x80005ab0,0x80005ae4,0x80058fd4,0x800290d4,0
 static unsigned hits[11], ram_call_matches, pad_zero, pad_trampoline;
 static unsigned native_polls,physical_io;
 static void dbg_init(void){
- for(unsigned i=0;i<3;i++){const uint32_t extra[]={0x803f2178,0x803f21c8,0x803f2218};if(DebugBreakpointCommand(M64P_BKP_CMD_ADD_ADDR,extra[i],NULL)<0)abort();}
+ for(unsigned i=0;i<3;i++){const uint32_t extra[]={0x803f2d08,0x803f2d58,0x803f3e3c};if(DebugBreakpointCommand(M64P_BKP_CMD_ADD_ADDR,extra[i],NULL)<0)abort();}
  for(unsigned i=0;i<11;i++)if(DebugBreakpointCommand(M64P_BKP_CMD_ADD_ADDR,addresses[i],NULL)<0)abort();
  if(DebugSetRunState(M64P_DBG_RUNSTATE_RUNNING)!=M64ERR_SUCCESS)abort();
 }
 static void dbg_update(unsigned pc){
- if(pc==0x803f2178||pc==0x803f21c8)physical_io++;
- if(pc==0x803f2218)native_polls++;
+ if(pc==0x803f2d08||pc==0x803f2d58)physical_io++;
+ if(pc==0x803f3e3c)native_polls++;
  for(unsigned i=0;i<11;i++)if(pc==addresses[i])hits[i]++;
  if(pc==addresses[2]){
    int64_t *reg=DebugGetCPUDataPtr(M64P_CPU_REG_REG);
