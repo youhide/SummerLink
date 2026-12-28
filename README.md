@@ -94,3 +94,12 @@ sh scripts/preflight.sh
 ![USB host adapter readiness gates](assets/host.svg)
 
 SummerLink is independent of the SummerCart64 project and its maintainers. No game assets or ROMs are included.
+
+## Software licensing
+
+| Original software | License |
+| --- | --- |
+| Firmware, clients, adapters and tools | [GPL-3.0-only](LICENSES/GPL-3.0-only.txt) |
+| Regional nodes, directory and other server software | [AGPL-3.0-only](LICENSES/AGPL-3.0-only.txt) |
+
+See [LICENSING.md](LICENSING.md) for exact scope, third-party terms and exclusions. These licenses do not grant rights to commercial games, proprietary firmware, assets or recordings.
