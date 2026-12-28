@@ -145,6 +145,12 @@ sl_result sl_cart_queue_ack(sl_cart *s,const uint8_t *p,size_t n) {
     }
     memcpy(s->ack,p,n);s->ack_len=n;return SL_OK;
 }
+sl_result sl_cart_queue_phase(sl_cart *s,const uint8_t *p,size_t n){
+    sl_phase message;
+    if(s->state==SL_CART_FAILED||!sl_phase_decode(p,n,&message))return SL_BAD;
+    if(s->terminal_len)return memcmp(s->terminal,p,n)?SL_WAIT:SL_OK;
+    memcpy(s->terminal,p,n);s->terminal_len=n;return SL_OK;
+}
 sl_result sl_cart_queue_action(sl_cart *s,const uint8_t *p,size_t n) {
     sl_action message;
     if(s->state==SL_CART_FAILED||!sl_action_decode(p,n,&message))return SL_BAD;

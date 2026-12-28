@@ -5,7 +5,7 @@
 
 ![SummerLink architecture: original N64, SummerCart64, ESP32-S3 and a remote peer](assets/architecture.svg)
 
-**Connect original Nintendo 64 hardware to multiplayer over Wi-Fi.** SummerLink is an ESP32-S3 USB-host bridge for SummerCart64, designed to keep game execution on the real console and exchange controller inputs instead of video. RetroAchievements and cloud saves are planned extensions.
+**Connect original Nintendo 64 hardware to multiplayer over Wi-Fi.** SummerLink is an ESP32-S3 USB-host bridge for SummerCart64, designed to keep game execution on the real console and exchange controller inputs or game-specific semantic decisions instead of video. RetroAchievements and cloud saves are planned extensions.
 
 > Under development. The transport and cooperative multiplayer logic are tested on Linux; the ESP32-S3 LAN firmware and both original N64 demo player builds cross-compile with official toolchains. No physical SummerCart64, ESP32 or Nintendo 64 has been connected or programmed. Retail games need explicit, game-specific integration; universal online compatibility is not claimed.
 
@@ -41,7 +41,7 @@ Start with offline validation and the disabled firmware build. The read-only pro
 | Descriptor-gated USB host adapter | Linux verified |
 | ESP32-S3 USB + authenticated LAN UDP firmware | Runtime setup, HMAC/replay gate and official ESP-IDF cross-build; hardware pending |
 | Linux reference opponent | Scripted local execution; two-process loopback convergence under loss, duplication and reordering |
-| Retail game adapter tooling | Revision-pinned local edits and BPS export tested; Pokémon Stadium US Rev 2 static audit and original MIPS counter payload verified; inert and controlled two-slot MIPS diagnostics verified; [ROM-installed native RNG and two authenticated Linux peers completed rental battles with matching observed HP, KO and winner](docs/stadium-native-clock.md); [native game-side cartridge endpoint completed a normal battle through virtual SC64 and authenticated UDP](docs/stadium-native-cartridge.md); physical profile inactive pending qualification |
+| Retail game adapter tooling | Revision-pinned local edits and BPS export tested; Pokémon Stadium US Rev 2 static audit and original MIPS counter payload verified; inert and controlled two-slot MIPS diagnostics verified; [ROM-installed native RNG and two authenticated Linux peers completed rental battles with matching observed HP, KO and winner](docs/stadium-native-clock.md); [native game-side cartridge endpoint completed six-rental battles with semantic move and roster barriers](docs/stadium-native-cartridge.md); [opt-in semantic private-LAN firmware source path](docs/stadium-bridge.md); physical profile inactive pending qualification |
 | Cooperating N64 game integration | Paced sampling, bounded SC64 service and both original demo cross-builds verified offline |
 | Community node directory | Local Rust authenticated leases on actual regional sockets, client discovery and measured UDP RTT |
 | Regional rooms and relay | Local Rust room creation and one-time invitations, authenticated admission, discovery and restricted SLN3 forwarding tested over UDP |
@@ -65,6 +65,7 @@ sh scripts/preflight.sh
 - [Session recovery and reliable delivery](docs/session-reliability.md)
 - [USB host adapter and cartridge envelope](docs/usb-host.md)
 - [ESP32-S3 firmware setup and troubleshooting](docs/firmware.md)
+- [Pokémon Stadium semantic bridge](docs/stadium-bridge.md)
 - [Local runtime Wi-Fi provisioning](docs/local-setup.md)
 - [Optional regional firmware transport](docs/relay-mode.md)
 - [Paired private UART configuration](server/pair.md)

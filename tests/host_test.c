@@ -179,6 +179,32 @@ static void host(void) {
     uint8_t forwarded[SL_UDP_MAX];size_t forwarded_len;
     assert(sl_host_take_input(&h,forwarded,&forwarded_len)==SL_OK &&
            forwarded_len==initial_len && !memcmp(forwarded,initial,initial_len));
+    assert(sl_host_enable_semantic(&h)==SL_OK);
+    sl_phase phase={46,100,0};uint8_t event[SL_ACTION_SIZE];
+    assert(sl_phase_encode(event,&phase)==SL_PHASE_SIZE);
+    uint8_t semantic[12+SL_ACTION_SIZE]={'P','K','T','U',0,0,0,4+SL_ACTION_SIZE,2,0,0,SL_ACTION_SIZE};
+    memcpy(semantic+12,event,SL_ACTION_SIZE);
+    input(&h,now,semantic,sizeof semantic);
+    assert(h.semantic_started&&sl_host_take_semantic(&h,forwarded,&forwarded_len)==SL_OK&&
+           forwarded_len==SL_PHASE_SIZE&&!memcmp(forwarded,event,SL_PHASE_SIZE));
+    sl_action action={46,123,1,0,3,SL_ACTION_MOVE,2};
+    assert(sl_action_encode(event,&action)==SL_ACTION_SIZE);
+    memcpy(semantic+12,event,SL_ACTION_SIZE);input(&h,now,semantic,sizeof semantic);
+    assert(sl_host_take_semantic(&h,forwarded,&forwarded_len)==SL_OK&&!memcmp(forwarded,event,SL_ACTION_SIZE));
+    assert(sl_host_take_semantic(&h,forwarded,&forwarded_len)==SL_WAIT);
+    sl_terminal terminal={46,999,100,SL_TERMINAL_OUTCOME,0,2};
+    assert(sl_terminal_encode(event,&terminal)==SL_TERMINAL_SIZE);
+    memcpy(semantic+12,event,SL_TERMINAL_SIZE);input(&h,now,semantic,sizeof semantic);
+    terminal.type=SL_TERMINAL_END;assert(sl_terminal_encode(event,&terminal)==SL_TERMINAL_SIZE);
+    memcpy(semantic+12,event,SL_TERMINAL_SIZE);input(&h,now,semantic,sizeof semantic);
+    assert(sl_host_take_semantic(&h,forwarded,&forwarded_len)==SL_OK&&forwarded[4]==SL_TERMINAL_OUTCOME);
+    assert(sl_host_take_semantic(&h,forwarded,&forwarded_len)==SL_OK&&forwarded[4]==SL_TERMINAL_END);
+    assert(sl_host_take_semantic(&h,forwarded,&forwarded_len)==SL_WAIT);
+    /* An old raw SI window cannot silently reenter the semantic session. */
+    uint8_t packet[64]={0x20,0x60};
+    memcpy(packet+2,game_packet,12+initial_len);
+    assert(sl_host_in(&h,h.epoch,now,packet,14+initial_len)==SL_BAD&&h.state==SL_HOST_FAULT);
+    puts("Semantic phase/action mailbox and forbidden raw-window fallback passed");
     printf("Successful read-only probe commands: %u; application messages: %u; mock FTDI packets: %u; stale host callbacks: %u\n",probe_commands,app_messages,ft_packets,stale_events);
     puts("Discard, short OUT, timeout and disconnect blocked without replay");
 }

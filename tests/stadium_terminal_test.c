@@ -33,7 +33,9 @@ static int peer(unsigned role,unsigned p0,unsigned p1,const char *key,bool misma
     /* The genuine peer may already have reached the end. A forged message
        cannot set its distinct wrong frame or digest. */
     assert(!s.remote_end||(s.remote_end_frame==16&&s.remote_outcome==(mismatch&&!role?999:123)));
-    assert(sl_emulator_link_mark_outcome(&s,1,mismatch&&role?999:123));
+    bool marked=sl_emulator_link_mark_outcome(&s,1,mismatch&&role?999:123);
+    if(mismatch&&!marked){assert(s.terminal_failed);sl_emulator_link_close(&s);return 0;}
+    assert(marked);
     if(!mismatch&&role){
         assert(sl_emulator_link_exchange(&s,0,pair)&&pair[0]==0&&pair[1]==0);
         assert(sl_emulator_link_exchange(&s,0,pair)&&pair[0]==0&&pair[1]==0);

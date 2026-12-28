@@ -128,9 +128,9 @@ The separate `SAC1` native cartridge action and `SLT0` outcome/end
 events use the existing bounded SC64 application channel. The Linux
 reference peers use distinct `SAX1` and `SLT1` HMAC-authenticated UDP
 domains with fresh session nonces, role binding, replay checks and
-bounded retransmission. The virtual path is not yet integrated into
-the production ESP32-S3 firmware; this is a retail emulator acceptance,
-not a physically deployable image.
+bounded retransmission. The [shared nonblocking bridge](stadium-bridge.md) now also provides the
+explicit opt-in ESP32-S3 direct private-LAN source path. This is still
+virtual-device acceptance, not a physically deployable image.
 
 The first native semantic match completed from normal menu input
 through the original battle return on both independent roles:
@@ -190,10 +190,42 @@ phase digests deliberately differ because they include presentation-frame
 observations, not authoritative turn state.
 
 The separate [six-rental fixture](../adapters/pokemon-stadium/native_six_smoke.c)
-is the original test driver for this acceptance, using the runtime and
-authenticated host transport of commit `8d945647ddf542ebd13039e824df2ca37eac61c0`.
+was first recorded for this acceptance at commit
+`888912dac0597ffaa72346991e9595d6e4436506`, using the previous native runtime.
+The current fixture uses the shared nonblocking bridge and explicit terminal confirmation.
 It runs only against private exact-revision images and scripted physical
 inputs, not downloaded or redistributed ROMs.
+
+### Shared firmware bridge and native terminal confirmation
+
+The same six-rental fixture was then repeated with the final shared
+nonblocking bridge, explicit cartridge phase marker and terminal
+confirmation returned to the native game. Both independent peers again
+completed ordinary battle return, agreeing on all 37 decisions, 74
+original commit calls, 28 turns, 50 processing calls, ten KOs and five/four
+replacements. The role-local battle poll counts were 17,591 and 17,608.
+The authoritative semantic, clock and outcome digests were again
+`14d708c3ff3c3178`, `f3c9ebdaa20b38e6` and `8f0e9bb4ba830e65`.
+Both displayed initial HP 126/126 and final HP 0/122, winner 2.
+
+The shared bridge intentionally omitted 947/926 semantic datagrams and
+8/6 terminal datagrams. Each cartridge received and acknowledged 2,994
+application messages, including 37 remote semantic choices and the
+terminal confirmation. No synthetic controller fallback, input, pointer,
+native clock or transport errors were observed. Actual cosmetic animation
+draw counts were 49/50, independently paced, with no effect on authoritative
+battle state. The one-rental shared-bridge replication also completed
+four decisions, eight original commits and a native terminal acknowledgement
+with identical digest/outcome from the prior native semantic profile.
+
+The pinned MIPS runtime source build reproduced both payload fingerprints.
+The latest default real PI candidate remained inactive for 600 frames,
+574 original controller polls and zero physical PI calls; both virtual
+outage peers withheld poll 33 after exactly 32 completed menu polls.
+A fresh-session invocation of the complete reproduction script also passed
+its inactive, ordinary one-rental battle and two-role outage checks. Both
+roles completed 1,814 menu polls and 2,331 independent battle polls, four
+semantic decisions, four turns and winner 2 (HP 126/126 → 0/126).
 
 ## Reproduce privately
 
@@ -209,6 +241,7 @@ sh scripts/build-stadium-retail-runtime.sh build/retail-runtime
 MUPEN_BUNDLE=/path/to/official/bundle \
 MUPEN_DEBUGGER_CORE=/path/to/debugger/core \
   sh scripts/test-stadium-retail-runtime.sh /private/path/original.z64
+# Optional six-rental acceptance: set STADIUM_SIX=1 with the same command.
 ```
 
 The build source is original. The opt-in test creates private temporary
@@ -223,8 +256,8 @@ human-player UX.
 - Verify more six-rental semantic replacement matches, additional
   authoritative move/effect state and independent scheduling, as well as
   actual non-loopback transport. A single ordinary battle is not universal
-  compatibility. No production bridge support for the new semantic domains
-  is enabled yet.
+  compatibility. The separate semantic firmware profile remains disabled by
+  default and has no public or encrypted regional mode.
 - Integrate complete interactive human controllers and controlled session
   setup/abort without relying on a private test script. Validate isolation
   across game resets and unrelated activity.

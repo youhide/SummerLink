@@ -37,7 +37,7 @@ sl_result sl_usb_describe(const uint8_t *d,size_t dn,const uint8_t *c,size_t cn,
 
 static sl_result fault(sl_host *h) {
     sl_timeout(&h->stream); sl_hs_disconnect(&h->handshake); sl_app_disconnect(&h->app);
-    h->out_pending=h->awaiting_response=false; h->input_pending=false; h->game_enabled=h->game_prepared=h->game_ready=false; h->state=SL_HOST_FAULT; return SL_BAD;
+    h->out_pending=h->awaiting_response=false; h->input_pending=false; h->semantic_count=h->semantic_head=0; h->semantic_enabled=h->semantic_started=false; h->game_enabled=h->game_prepared=h->game_ready=false; h->state=SL_HOST_FAULT; return SL_BAD;
 }
 static sl_result active_epoch(sl_host *h,uint64_t epoch) {
     return h->epoch==epoch && h->state!=SL_HOST_OFFLINE && h->state!=SL_HOST_FAULT ? SL_OK:SL_STALE;
@@ -137,7 +137,22 @@ static bool frame(void *ctx,sl_kind k,uint8_t id,const uint8_t *p,size_t n) {
     }
     if(h->state!=SL_HOST_APP || p[0]!=h->datatype) return true;
     if(n<4) return false;
+    if(h->game_enabled&&h->semantic_enabled&&n>=8&&
+       (!memcmp(p+4,SL_PHASE_MAGIC,4)||!memcmp(p+4,SL_ACTION_MAGIC,4)||!memcmp(p+4,SL_TERMINAL_MAGIC,4))){
+        sl_phase phase;sl_action action;sl_terminal terminal;
+        bool start=sl_phase_decode(p+4,n-4,&phase);
+        bool valid=start?(phase.session==h->app.session&&phase.role==h->local_player):
+            sl_action_decode(p+4,n-4,&action)?(action.session==h->app.session&&action.role==h->local_player):
+            sl_terminal_decode(p+4,n-4,&terminal)&&(terminal.type!=SL_TERMINAL_CONFIRM&&terminal.session==h->app.session&&terminal.role==h->local_player);
+        if(!valid||start==h->semantic_started)return false;
+        if(h->semantic_count>=2)return false; /* never overwrite a semantic choice */
+        if(start){h->semantic_started=true;h->input_pending=false;}
+        unsigned slot=(h->semantic_head+h->semantic_count)%2;
+        memcpy(h->semantic_packet[slot],p+4,n-4);h->semantic_length[slot]=n-4;h->semantic_count++;
+        return true;
+    }
     if(h->game_enabled && n>=8 && !memcmp(p+4,SL_INPUT_MAGIC,4)) {
+        if(h->semantic_started)return false;
         sl_input_packet packet;
         sl_result r=sl_decode_inputs(h->app.session,h->local_player,p+4,n-4,&packet);
         if(r==SL_STALE) return true;
@@ -181,6 +196,17 @@ sl_result sl_host_arm_game(sl_host *h,uint64_t session,uint8_t datatype,unsigned
     sl_result r=sl_host_arm_app(h,session,datatype);
     if(r==SL_OK) { h->local_player=player; h->game_enabled=true; }
     return r;
+}
+sl_result sl_host_enable_semantic(sl_host *h){
+    if(h->state!=SL_HOST_APP||!h->game_enabled||h->semantic_enabled)return SL_BAD;
+    h->semantic_enabled=true;return SL_OK;
+}
+sl_result sl_host_take_semantic(sl_host *h,uint8_t *p,size_t *n){
+    if(h->state!=SL_HOST_APP||!h->semantic_enabled)return SL_BAD;
+    if(!h->semantic_count)return SL_WAIT;
+    unsigned slot=h->semantic_head;
+    memcpy(p,h->semantic_packet[slot],h->semantic_length[slot]);*n=h->semantic_length[slot];
+    h->semantic_head=(uint8_t)((slot+1)%2);h->semantic_count--;return SL_OK;
 }
 sl_result sl_host_take_input(sl_host *h,uint8_t out[SL_UDP_MAX],size_t *len) {
     if(h->state!=SL_HOST_APP || !h->game_enabled) return SL_BAD;

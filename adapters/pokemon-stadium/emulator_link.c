@@ -185,6 +185,10 @@ static bool pump(sl_emulator_link *s,uint32_t frame,uint64_t now,bool send_input
             if(errno==EINTR)continue;
             return false;
         }
+        if(s->bridge_active&&n>=4&&(!memcmp(wire,"SLH1",4)||!memcmp(wire,"SAX1",4)||!memcmp(wire,"SLT1",4))){
+            if(sl_stadium_bridge_receive(&s->bridge,&s->auth,wire,(size_t)n,now)==SL_BAD)return false;
+            continue;
+        }
         if(n>=4&&!memcmp(wire,"SAX1",4)){if(!receive_action(s,wire,(size_t)n))return false;continue;}
         if(n>=4&&!memcmp(wire,"SLT1",4)){if(!receive_end(s,wire,(size_t)n))return false;continue;}
         r=sl_auth_receive(&s->auth,now,wire,(size_t)n,plain,&len);
@@ -230,6 +234,50 @@ bool sl_emulator_link_exchange(sl_emulator_link *s,uint32_t local,uint32_t pair[
         if(r!=SL_WAIT)return false;
         struct pollfd p={.fd=s->fd,.events=POLLIN};
         if(poll(&p,1,5)<0&&errno!=EINTR)return false;
+    }
+}
+bool sl_emulator_link_bridge_phase(sl_emulator_link *s,const uint8_t *p,size_t n){
+    uint64_t now=time_ms();
+    if(s->bridge_active||now==UINT64_MAX||!s->auth.established||
+       sl_stadium_bridge_init(&s->bridge,s->auth.session,s->role,now)!=SL_OK||
+       sl_stadium_bridge_local(&s->bridge,p,n,now)!=SL_OK)return false;
+    s->bridge_active=true;return true;
+}
+bool sl_emulator_link_bridge_idle(sl_emulator_link *s){
+    if(!s->bridge_active)return true;
+    uint64_t now=time_ms();uint8_t wire[SL_STADIUM_WIRE_MAX];size_t n;
+    if(now==UINT64_MAX||!pump(s,s->lockstep.next,now,false))return false;
+    sl_result r=sl_stadium_bridge_tick(&s->bridge,&s->auth,now,wire,&n);
+    if(r==SL_WAIT)return true;
+    if(r!=SL_OK)return false;
+    if(!memcmp(wire,"SAX1",4)){if(++s->action_sent%5==0){s->action_dropped++;return true;}}
+    if(!memcmp(wire,"SLT1",4)){if(++s->terminal_sent%3==0){s->terminal_dropped++;return true;}}
+    return emit(s,wire,n,false);
+}
+bool sl_emulator_link_bridge_local(sl_emulator_link *s,const uint8_t *p,size_t n,uint8_t *out,size_t *len){
+    *len=0;uint64_t start=time_ms();
+    if(!s->bridge_active||start==UINT64_MAX||sl_stadium_bridge_local(&s->bridge,p,n,start)!=SL_OK)return false;
+    if(n==SL_TERMINAL_SIZE&&!memcmp(p,SL_TERMINAL_MAGIC,4)&&p[4]==SL_TERMINAL_OUTCOME)return true;
+    for(;;){
+        uint64_t now=time_ms();
+        if(now==UINT64_MAX||now<start||now-start>=15000||!sl_emulator_link_bridge_idle(s))return false;
+        sl_result r=sl_stadium_bridge_delivery(&s->bridge,out,len);
+        if(r==SL_OK){
+            sl_stadium_bridge_delivered(&s->bridge);
+            if(!memcmp(out,SL_TERMINAL_MAGIC,4)){
+                s->end_frame=s->remote_end_frame=s->bridge.frontier;
+                /* Keep sending authenticated terminal acknowledgements while
+                   the other process consumes its own confirmation. */
+                uint64_t until=time_ms()+1000;
+                while(time_ms()<until){
+                    if(!sl_emulator_link_bridge_idle(s))return false;
+                    struct pollfd fd={.fd=s->fd,.events=POLLIN};if(poll(&fd,1,5)<0&&errno!=EINTR)return false;
+                }
+            }
+            return true;
+        }
+        if(r!=SL_WAIT)return false;
+        struct pollfd fd={.fd=s->fd,.events=POLLIN};if(poll(&fd,1,5)<0&&errno!=EINTR)return false;
     }
 }
 bool sl_emulator_link_action(sl_emulator_link *s,const sl_action *local,sl_action *remote){

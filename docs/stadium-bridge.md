@@ -1,0 +1,80 @@
+# Pokémon Stadium semantic bridge
+
+> [!CAUTION]
+> Engineering source build only. No qualified physical board or active real
+> PI retail runtime is distributed. Do not connect hardware until the
+> [electrical review](hardware.md) has passed. Logical shutdown does not
+> isolate VBUS. This profile is not a consumer flashing procedure.
+
+The exact-revision native retail game owns its own battle state. Before the
+battle, both peers use confirmed SLN3 menu inputs. The cartridge announces
+an explicit `SLB0` frontier at the transition into the battle. Both
+bridges must agree on the same session, complementary roles and confirmed
+menu frontier; raw SI network traffic is no longer accepted as battle input.
+
+| Local cartridge packet | Bridge transport | Meaning |
+|---|---|---|
+| SLB0 | SLH1 | One-way battle phase, authenticated heartbeat and matching menu frontier |
+| SAC1 | SAX1 | The original game's legal move, forced action or roster decision |
+| SLT0 OUTCOME / END | SLT1 | Same authoritative outcome and intentional end |
+| SLT0 CONFIRM | Via SC64 application delivery | Remote terminal agreement; native game waits for this before original battle return |
+
+Each network domain is HMAC-authenticated through the established session's
+fresh complementary nonces, explicit roles and sequence counters. Old or
+forged packets do not refresh heartbeat liveness. Neither cryptographic
+authentication nor the stable state digest makes an untrusted opponent's
+game implementation trustworthy: this is cooperative engineering, not
+an anti-cheat protocol.
+
+The bridge uses a bounded current decision and a retained prior
+acknowledgement, never an unbounded queue. The cartridge host retains at
+most two semantic messages to support actual FTDI packet coalescing. A
+decision can reach the original game only after both choices, the same
+canonical pre-state identity and mutual receipt are established. Conflicting
+signed phase, action and terminal records fail closed. The native runtime
+allows at most 120 seconds for a decision and 30 seconds for terminal
+agreement; heartbeats every 250 ms remain independent of game choices and
+stop a lost peer after five seconds. The local frame loop continues to
+service the bridge during ordinary independent rendering. No network
+key enters the cartridge.
+
+The exact same portable `src/stadium_bridge.c` implementation is used by
+the Linux native emulator fixture and the ESP-IDF profile. Its portable
+regression completes 32 role-owned decisions, an explicit forced
+replacement, a 30-second human-choice pause, 139 deliberately omitted
+datagrams and mutual terminal confirmation; signed conflicting phase,
+pre-state and outcome tests verify no delivery. The same test passed
+with OpenSSL on one peer and the official IDF Mbed TLS 3.6.3 source
+built natively on the other.
+
+## Source-only engineering build
+
+Use the pinned official ESP-IDF v5.4.2 environment and the
+[installation source-build function](getting-started.md#2-build-from-source-no-board-connected).
+Select `build_profile stadium` only for offline compilation. The profile
+requires USB-probe and LAN flags, disallows the regional and encrypted
+relay flags, uses an 8 KiB main-task stack and is disabled by default.
+The local UART parser explicitly requires the literal `STADIUM` transport
+selection; it does not accept `DIRECT`, `RELAY` or `RELAY_ENCRYPTED` in
+this profile. Local START and every electrical gate remain mandatory.
+No initial credentials are embedded in firmware. The official pinned
+ESP-IDF v5.4.2/Xtensa 14.2 source build produced an 847,568-byte firmware
+image (19% application partition free) and linked both semantic bridge
+and host mailbox symbols; the five pre-existing firmware profiles were also
+rebuilt successfully with the Stadium feature excluded. No binary is
+distributed or flashed.
+
+The [private retail native acceptance](stadium-native-cartridge.md) uses two
+actual Linux emulators of the exact revision, a virtual SC64 peripheral
+and the shared bridge over real authenticated UDP. The full six-rental native replication completed 37 decisions, 74 original
+commits, ten distinct KOs and matched authoritative state despite 1,873
+omitted semantic datagrams and different independent frame counts. The
+explicit terminal application message reached and was acknowledged by
+both native games. Source code may be built without any commercial ROM. Private diagnostic images are generated
+only from a user-supplied canonical revision. No ROM, patched binary,
+game assets or hardware firmware image is published here.
+
+Remaining gates are actual private-NIC operation, physical board
+qualification, PI/SC64/FTDI timing, interactive human-player bench testing,
+reviewed retail activation, and secure Internet/relay integration. The
+existing relay profile is not a hidden fallback for this transport.

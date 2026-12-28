@@ -37,10 +37,9 @@ UDP and terminal outage. Temporary images are removed automatically.
 The original game fingerprint must match; a wrong revision is rejected.
 No external ROM, key, generated ROM, game assets or binary belongs in Git.
 
-A **passing normal battle is not itself the release gate**. The intentionally
-asymmetric-delivery experiment previously exposed a one-poll termination
-drift even while both observed the same KO/winner/RNG. See the live
-acceptance limits in the native cartridge document. Do not bypass a failed
+A **passing normal battle is not itself the release gate**. The previous raw-SI tests exposed actual roster divergence under independent
+pacing; the six-rental semantic fixture now converges, but the supported
+rule/scene scope remains bounded. See the live acceptance limits. Do not bypass a failed
 stress test or resume a terminal session.
 
 ## 2. Prepare the independent bridge software
@@ -48,7 +47,8 @@ stress test or resume a terminal session.
 Use the official ESP-IDF v5.4.2 environment and the
 [existing firmware installation and first-run instructions](getting-started.md),
 including the default disabled build and official optional firmware profile
-checks. The ESP32-S3 firmware is independently cross-built; its configuration
+checks. The ESP32-S3 firmware includes an explicit source-only
+[Stadium semantic profile](stadium-bridge.md); its configuration
 is local, not embedded in the game runtime. Run the source-only preflight
 with `PREFLIGHT_RETAIL=1` if the pinned MIPS compiler is available and
 `PREFLIGHT_IDF=1` only in the official IDF environment.

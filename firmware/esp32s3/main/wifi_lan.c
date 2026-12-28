@@ -4,6 +4,12 @@
 #include "relay.h"
 #include "crypto_mbedtls.h"
 #include "sdkconfig.h"
+#if CONFIG_SUMMERLINK_ENABLE_STADIUM_SEMANTIC
+#if CONFIG_ESP_MAIN_TASK_STACK_SIZE < 8192
+#error "Retail semantic engineering profile requires at least 8192 bytes main-task stack allowance"
+#endif
+#include "stadium_bridge.h"
+#endif
 #if CONFIG_SUMMERLINK_ENABLE_ENCRYPTED_RELAY
 #if CONFIG_ESP_MAIN_TASK_STACK_SIZE < 8192
 #error "Encrypted relay engineering profile requires at least 8192 bytes main-task stack allowance"
@@ -40,6 +46,10 @@ static struct {
     sl_auth auth;
 #endif
     sl_relay relay;
+#if CONFIG_SUMMERLINK_ENABLE_STADIUM_SEMANTIC
+    sl_stadium_bridge semantic;
+    uint64_t semantic_done_at;
+#endif
     uint8_t secret[SL_AUTH_KEY],relay_secret[SL_AUTH_KEY];
     char room[17];
     bool relay_mode;
@@ -75,6 +85,11 @@ bool sl_wifi_init(const sl_runtime_config *cfg) {
     if(!cfg || !cfg->lan || !sl_private_ipv4(cfg->peer_ipv4) ||
        cfg->player>1 || !cfg->session || cfg->local_port<1024 || cfg->peer_port<1024)
         return false;
+#if CONFIG_SUMMERLINK_ENABLE_STADIUM_SEMANTIC
+    if(!cfg->stadium||cfg->relay||cfg->encrypted)return false;
+#else
+    if(cfg->stadium)return false;
+#endif
 #if CONFIG_SUMMERLINK_ENABLE_ENCRYPTED_RELAY
     if(!cfg->encrypted||!cfg->relay)return false;
 #else
@@ -211,6 +226,10 @@ static bool start_game(sl_host *h,uint64_t now) {
 #endif
     if(sl_lan_init(&lan.router,lan.session,lan.player,now)!=SL_OK ||
        sl_host_arm_game(h,lan.session,2,lan.player)!=SL_OK)return false;
+#if CONFIG_SUMMERLINK_ENABLE_STADIUM_SEMANTIC
+    if(sl_stadium_bridge_init(&lan.semantic,lan.session,lan.player,now)!=SL_OK||
+       sl_host_enable_semantic(h)!=SL_OK)return false;
+#endif
     lan.game_started=true;
 #if CONFIG_SUMMERLINK_ENABLE_ENCRYPTED_RELAY
     ESP_LOGI(TAG,"Authenticated encrypted peer confirmed; cooperative input armed");
@@ -241,9 +260,17 @@ bool sl_wifi_pump(sl_host *h,uint64_t now) {
 #if CONFIG_SUMMERLINK_ENABLE_ENCRYPTED_RELAY
        sl_remote_expired(&lan.remote,now,60000,5000))return false;
 #else
+#if CONFIG_SUMMERLINK_ENABLE_STADIUM_SEMANTIC
+       (lan.semantic.phase?sl_stadium_bridge_expired(&lan.semantic,now):sl_auth_expired(&lan.auth,now,60000,5000)))return false;
+#else
        sl_auth_expired(&lan.auth,now,60000,5000))return false;
 #endif
+#endif
+#if CONFIG_SUMMERLINK_ENABLE_STADIUM_SEMANTIC
+    if(lan.game_started&&!lan.semantic.phase&&sl_lan_expired(&lan.router,now,15000))return false;
+#else
     if(lan.game_started && sl_lan_expired(&lan.router,now,15000))return false;
+#endif
 #if CONFIG_SUMMERLINK_ENABLE_ENCRYPTED_RELAY
     uint8_t wire[SL_RELAY_MAX+1],inner[SL_REMOTE_MAX],input[SL_UDP_MAX];size_t n;
 #else
@@ -263,6 +290,12 @@ bool sl_wifi_pump(sl_host *h,uint64_t now) {
             return false;
         }
         if(got==0)continue;
+#if CONFIG_SUMMERLINK_ENABLE_STADIUM_SEMANTIC
+        if(got>=4&&(!memcmp(wire,"SLH1",4)||!memcmp(wire,"SAX1",4)||!memcmp(wire,"SLT1",4))){
+            if(lan.game_started&&sl_stadium_bridge_receive(&lan.semantic,&lan.auth,wire,(size_t)got,now)==SL_BAD)return false;
+            continue;
+        }
+#endif
         const uint8_t *game=wire;size_t game_len=(size_t)got;
         if(lan.relay_mode){
 #if CONFIG_SUMMERLINK_ENABLE_ENCRYPTED_RELAY
@@ -285,6 +318,9 @@ bool sl_wifi_pump(sl_host *h,uint64_t now) {
         if(!start_game(h,now))return false;
         if(r==SL_OK) {
             if(!lan.game_started)return false;
+#if CONFIG_SUMMERLINK_ENABLE_STADIUM_SEMANTIC
+            if(lan.semantic.phase)continue; /* delayed authenticated menu windows */
+#endif
             r=sl_lan_receive(&lan.router,input,n,now);
             if(r==SL_CONFLICT || lan.router.failed)return false;
         }
@@ -300,6 +336,28 @@ bool sl_wifi_pump(sl_host *h,uint64_t now) {
     if(r==SL_OK) {if(!send_game_packet(now,wire,n))return false;}
     else if(r!=SL_WAIT)return false;
     if(!lan.game_started)return true;
+#if CONFIG_SUMMERLINK_ENABLE_STADIUM_SEMANTIC
+    r=sl_host_take_semantic(h,input,&n);
+    if(r==SL_OK){
+        if(sl_stadium_bridge_local(&lan.semantic,input,n,now)!=SL_OK)return false;
+    }else if(r!=SL_WAIT)return false;
+    r=sl_stadium_bridge_tick(&lan.semantic,&lan.auth,now,wire,&n);
+    if(r==SL_OK){if(!send_packet(wire,n))return false;}
+    else if(r!=SL_WAIT)return false;
+    if(lan.semantic.phase){
+        r=sl_stadium_bridge_delivery(&lan.semantic,input,&n);
+        if(r==SL_OK){
+            r=sl_host_queue_app(h,input,n);
+            if(r==SL_OK)sl_stadium_bridge_delivered(&lan.semantic);
+            else if(r!=SL_WAIT)return false;
+        }else if(r!=SL_WAIT)return false;
+        if(lan.semantic.end_delivered){
+            if(!lan.semantic_done_at)lan.semantic_done_at=now;
+            if(now-lan.semantic_done_at>=1000&&!h->awaiting_response&&!h->out_pending)return false;
+        }
+        return true; /* no raw progress fallback after the cartridge phase marker */
+    }
+#endif
     r=sl_host_take_input(h,input,&n);
     if(r==SL_OK) {
         size_t sealed;

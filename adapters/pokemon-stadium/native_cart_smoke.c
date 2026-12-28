@@ -56,6 +56,7 @@ static uint64_t rng_digest=UINT64_C(14695981039346656037),state_digest=UINT64_C(
 static uint32_t want[2];
 #include "session.h"
 #include "stadium_terminal.h"
+#include "stadium_phase.h"
 static uint64_t outcome_digest(unsigned winner);
 #include <string.h>
 #include <time.h>
@@ -77,10 +78,15 @@ static uint64_t host_ms(void){
     return (uint64_t)t.tv_sec*1000+(uint64_t)t.tv_nsec/1000000;
 }
 static void native_out(size_t n){
+    if(n==SL_PHASE_SIZE&&!memcmp(mock.tx,SL_PHASE_MAGIC,4)){
+        sl_phase phase;
+        if(!sl_phase_decode(mock.tx,n,&phase)||phase.session!=link.lockstep.session||phase.role!=role||phase.frontier!=link.exchanged||!sl_emulator_link_bridge_phase(&link,mock.tx,n))abort();
+        return;
+    }
     if(n==SL_ACTION_SIZE&&!memcmp(mock.tx,SL_ACTION_MAGIC,4)){
         sl_action local,remote;
         if(!sl_action_decode(mock.tx,n,&local)||local.session!=link.lockstep.session||local.role!=role||
-           !sl_emulator_link_action(&link,&local,&remote)||mock.queued_len)abort();
+           mock.queued_len||!sl_emulator_link_bridge_local(&link,mock.tx,n,mock.queued,&mock.queued_len)||!sl_action_decode(mock.queued,mock.queued_len,&remote))abort();
         action_pair[role]=local;action_pair[1-role]=remote;
         semantic_events++;
         for(unsigned i=0;i<2;i++){
@@ -99,11 +105,13 @@ static void native_out(size_t n){
             uint64_t actual=outcome_digest(event.winner);
             if(actual!=event.digest||event.frame>link.exchanged||
                !sl_emulator_link_mark_outcome(&link,event.winner,event.digest))abort();
+            if(mock.queued_len||!sl_emulator_link_bridge_local(&link,mock.tx,n,mock.queued,&mock.queued_len)||mock.queued_len)abort();
             mock.outcomes++;
             printf("Native SC64 outcome event %016llx winner %u at poll %u\n",(unsigned long long)event.digest,event.winner,event.frame);fflush(stdout);
         }else{
             if(!link.outcome_ready||event.digest!=link.outcome||event.winner!=link.winner||
-               event.frame!=link.exchanged||!sl_emulator_link_finish(&link))abort();
+               event.frame!=link.exchanged||mock.queued_len||!sl_emulator_link_bridge_local(&link,mock.tx,n,mock.queued,&mock.queued_len))abort();
+            if(!mock.queued_len)abort();
             mock.ends++;
             printf("Native SC64 end event %016llx polls %u/%u terminal fill %u sent/dropped %u/%u\n",
                 (unsigned long long)event.digest,link.end_frame,link.remote_end_frame,link.terminal_fill,link.terminal_sent,link.terminal_dropped);fflush(stdout);
@@ -262,13 +270,13 @@ static unsigned input_ptr,input_samples,pa1_errors,pa2_errors,return_mismatch;
 static const unsigned addresses[]={0x80005ab0,0x80005ae4,0x80058fd4,0x800290d4,0x8002eec8,0x8002a08c,0x80001370,0x80005aec,0x80058da0,0x80005d48,0x8005b950,0x800293ec,0x80029848,0x80029944,0x80029be0,0x8002ae08,0x8002a690,0x84002ae8,0x80029f98,0x80029fd4,0x8002a010,0x8002a128,0x8002a198,0x8002a1d8,0x8002b720,0x8002b860,0x8002b8a8,0x80029040,0x8002a018,0x8002a1e8};
 static unsigned hits[30], ram_call_matches, pad_zero, pad_trampoline;
 static void dbg_init(void){
- if(DebugBreakpointCommand(M64P_BKP_CMD_ADD_ADDR,0x803fe800,NULL)<0||DebugBreakpointCommand(M64P_BKP_CMD_ADD_ADDR,0x80005a98,NULL)<0||DebugBreakpointCommand(M64P_BKP_CMD_ADD_ADDR,0x803f2b78,NULL)<0)abort();
+ if(DebugBreakpointCommand(M64P_BKP_CMD_ADD_ADDR,0x803fe800,NULL)<0||DebugBreakpointCommand(M64P_BKP_CMD_ADD_ADDR,0x80005a98,NULL)<0||DebugBreakpointCommand(M64P_BKP_CMD_ADD_ADDR,0x803f2f18,NULL)<0)abort();
  for(unsigned i=0;i<30;i++)if(DebugBreakpointCommand(M64P_BKP_CMD_ADD_ADDR,addresses[i],NULL)<0)abort();
  if(DebugSetRunState(M64P_DBG_RUNSTATE_RUNNING)!=M64ERR_SUCCESS)abort();
 }
 static void dbg_update(unsigned pc){
  if(pc==0x803fe800)mock_signal();
- if(pc==0x803f2b78){
+ if(pc==0x803f2f18){
    unsigned status=DebugMemRead32(0x803ff010);
    if(outage_at&&status==3&&link.exchanged==outage_at&&consumed==outage_at&&staged==outage_at+1){
       outage_seen=1;
@@ -478,6 +486,7 @@ static void dbg_vi(void){}
 static void debug(void *p,int l,const char *s){(void)p;if(l<=2)fprintf(stderr,"core: %s\n",s);}
 static void frame(unsigned n) {
     count=n+1;
+    if(link.bridge_active&&!sl_emulator_link_bridge_idle(&link))abort();
     if(set_frame)set_frame(count);
     if(count>=18000)CoreDoCommand(M64CMD_STOP,0,NULL);
 }

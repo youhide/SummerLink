@@ -129,6 +129,9 @@ void sl_retail_capture_outcome(uint32_t overlay){
     if(!enabled||sl_retail_outcome.ready)return;
     if(!battle_mode){
         if(sl_stadium_runtime_enter_actions(&runtime)!=SL_OK){sl_retail_status=4;return;}
+        sl_phase phase={runtime.game.lockstep.session,runtime.game.lockstep.next,(uint8_t)runtime.game.player};
+        uint8_t wire[SL_PHASE_SIZE];
+        if(!sl_phase_encode(wire,&phase)||sl_cart_queue_phase(&runtime.cart,wire,sizeof wire)!=SL_OK){sl_retail_status=4;return;}
         battle_mode=true;
     }
     if(overlay<UINT32_C(0x80100000)||overlay>UINT32_C(0x80360000))return;
@@ -263,9 +266,9 @@ int sl_retail_commit_barrier(uint32_t overlay){
     uint8_t p[SL_ACTION_SIZE];
     if(!sl_action_encode(p,&local))return -1;
     uint64_t start=time_us();bool queued=false;
-    for(unsigned budget=0;budget<UINT32_C(1000000);budget++){
+    for(unsigned budget=0;budget<UINT32_C(100000000);budget++){
         uint64_t now=time_us();
-        if(clock_failed||now<start||now-start>=5000000)break;
+        if(clock_failed||now<start||now-start>=120000000)break;
         if(!queued){
             sl_result r=sl_cart_queue_action(&runtime.cart,p,sizeof p);
             if(r==SL_BAD)break;
@@ -303,10 +306,10 @@ static bool queue_outcome(void){
 int sl_retail_mark_end(void){
     if(!enabled)return sl_retail_status==STATUS_MARKER?0:-1;
     if(!sl_retail_outcome.ready||!runtime.started)return -1;
-    uint64_t start=time_us();bool end_queued=false;
-    for(unsigned budget=0;budget<UINT32_C(1000000);budget++){
+    uint64_t start=time_us();bool end_queued=false,confirmed=false;
+    for(unsigned budget=0;budget<UINT32_C(30000000);budget++){
         uint64_t now=time_us();
-        if(clock_failed||now<start||now-start>=5000000||!queue_outcome()){sl_retail_status=10;return -1;}
+        if(clock_failed||now<start||now-start>=30000000||!queue_outcome()){sl_retail_status=10;return -1;}
         if(outcome_queued&&!end_queued){
             sl_result r=queue_terminal(SL_TERMINAL_END);
             if(r==SL_BAD){sl_retail_status=11;return -1;}
@@ -314,7 +317,15 @@ int sl_retail_mark_end(void){
         }
         sl_input unused[2];
         if(sl_stadium_runtime_step(&runtime,now,unused)==SL_BAD){sl_retail_status=20+runtime.cart.error;return -1;}
-        if(end_queued&&!runtime.cart.terminal_len&&!runtime.cart.tx_len&&runtime.cart.state==SL_CART_IDLE){
+        sl_terminal ack;
+        sl_result v=sl_stadium_runtime_take_terminal(&runtime,&ack);
+        if(v==SL_BAD)return -1;
+        if(v==SL_OK){
+            uint64_t digest=(uint64_t)sl_retail_outcome.digest_hi<<32|sl_retail_outcome.digest_lo;
+            if(!end_queued||ack.digest!=digest||ack.winner!=sl_retail_outcome.winner||ack.frame!=runtime.game.lockstep.next)return -1;
+            confirmed=true;
+        }
+        if(confirmed&&!runtime.cart.terminal_len&&!runtime.cart.tx_len&&!runtime.cart.ack_len&&runtime.cart.state==SL_CART_IDLE){
             sl_retail_outcome.ended=1;return 0;
         }
     }

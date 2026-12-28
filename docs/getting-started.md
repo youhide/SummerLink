@@ -62,7 +62,7 @@ cd SummerLink
 sh scripts/preflight.sh
 ```
 
-Optionally build all five official configurations in a fresh ignored local directory:
+Optionally build all six official configurations in a fresh ignored local directory:
 
 ```sh
 PREFLIGHT_IDF=1 sh scripts/preflight.sh
@@ -75,13 +75,14 @@ For a specific firmware image, run the following in Bash from the SummerLink roo
 ```bash
 build_profile() {
     profile="$1"
-    usb=n; lan=n; relay=n; encrypted=n; stack=6144
+    usb=n; lan=n; relay=n; encrypted=n; stadium=n; stack=6144
     case "$profile" in
         disabled) ;;
         probe) usb=y ;;
         direct) usb=y; lan=y ;;
         relay) usb=y; lan=y; relay=y ;;
         encrypted) usb=y; lan=y; relay=y; encrypted=y; stack=8192 ;;
+        stadium) usb=y; lan=y; stadium=y; stack=8192 ;;
         *) printf 'Unknown profile\n' >&2; return 1 ;;
     esac
 
@@ -92,6 +93,7 @@ build_profile() {
         -e "s/CONFIG_SUMMERLINK_ENABLE_LAN=n/CONFIG_SUMMERLINK_ENABLE_LAN=$lan/" \
         -e "s/CONFIG_SUMMERLINK_ENABLE_RELAY=n/CONFIG_SUMMERLINK_ENABLE_RELAY=$relay/" \
         -e "s/CONFIG_SUMMERLINK_ENABLE_ENCRYPTED_RELAY=n/CONFIG_SUMMERLINK_ENABLE_ENCRYPTED_RELAY=$encrypted/" \
+        -e "s/CONFIG_SUMMERLINK_ENABLE_STADIUM_SEMANTIC=n/CONFIG_SUMMERLINK_ENABLE_STADIUM_SEMANTIC=$stadium/" \
         -e "s/CONFIG_ESP_MAIN_TASK_STACK_SIZE=6144/CONFIG_ESP_MAIN_TASK_STACK_SIZE=$stack/" \
         firmware/esp32s3/sdkconfig.defaults > "$work/sdkconfig.defaults" || return 1
 
@@ -104,7 +106,7 @@ build_profile() {
 build_profile disabled
 ```
 
-For offline build verification or supervised engineering work, call `build_profile probe`, `build_profile direct`, `build_profile relay` or `build_profile encrypted` as needed. The encrypted profile is a separate engineering-only path, not a consumer flashing option. Use a fresh directory for a changed configuration rather than reusing an old sdkconfig. The selected build produces `compile/summerlink.bin` and the matching bootloader and partition table in that profile's directory.
+For offline build verification or supervised engineering work, call `build_profile probe`, `build_profile direct`, `build_profile relay`, `build_profile encrypted` or `build_profile stadium` as needed. The encrypted and [Stadium semantic](stadium-bridge.md) profiles are separate source-only engineering paths, not consumer flashing options. Use a fresh directory for a changed configuration rather than reusing an old sdkconfig. The selected build produces `compile/summerlink.bin` and the matching bootloader and partition table in that profile's directory.
 
 Before flashing, check the generated config for the exact intended profile:
 

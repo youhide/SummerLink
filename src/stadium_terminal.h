@@ -5,7 +5,7 @@
 /* Native game-to-bridge semantic terminal messages. Distinct from input
  * windows and from authenticated host-to-host terminal datagrams. */
 #define SL_TERMINAL_MAGIC "SLT0"
-enum { SL_TERMINAL_SIZE=28,SL_TERMINAL_OUTCOME=1,SL_TERMINAL_END=2 };
+enum { SL_TERMINAL_SIZE=28,SL_TERMINAL_OUTCOME=1,SL_TERMINAL_END=2,SL_TERMINAL_CONFIRM=3 };
 typedef struct {uint64_t session,digest;uint32_t frame;uint8_t type,role,winner;} sl_terminal;
 static inline uint64_t sl_terminal_get(const uint8_t *p,unsigned n){
     uint64_t v=0;for(unsigned i=0;i<n;i++)v=v<<8|p[i];return v;
@@ -15,7 +15,7 @@ static inline void sl_terminal_put(uint8_t *p,uint64_t v,unsigned n){
 }
 static inline bool sl_terminal_valid(const sl_terminal *m){
     return m->session&&m->digest&&m->frame&&m->role<2&&m->winner>=1&&m->winner<=2&&
-           (m->type==SL_TERMINAL_OUTCOME||m->type==SL_TERMINAL_END);
+           (m->type==SL_TERMINAL_OUTCOME||m->type==SL_TERMINAL_END||m->type==SL_TERMINAL_CONFIRM);
 }
 static inline size_t sl_terminal_encode(uint8_t p[SL_TERMINAL_SIZE],const sl_terminal *m){
     if(!sl_terminal_valid(m))return 0;

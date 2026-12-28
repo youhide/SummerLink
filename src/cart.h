@@ -2,6 +2,7 @@
 #define SUMMERLINK_CART_H
 #include "session.h"
 #include "stadium_terminal.h"
+#include "stadium_phase.h"
 #include "stadium_action.h"
 
 /* Exclusive cooperative-homebrew SC64 access. One logical PI word operation
@@ -34,6 +35,7 @@ typedef struct {
 void sl_cart_init(sl_cart *,sl_cart_read32,sl_cart_write32,void *,uint64_t now_us);
 sl_result sl_cart_step(sl_cart *,uint64_t now_us);
 sl_result sl_cart_queue_ack(sl_cart *,const uint8_t *,size_t);
+sl_result sl_cart_queue_phase(sl_cart *,const uint8_t *,size_t);
 sl_result sl_cart_queue_action(sl_cart *,const uint8_t *,size_t);
 sl_result sl_cart_queue_terminal(sl_cart *,const uint8_t *,size_t);
 sl_result sl_cart_queue_input(sl_cart *,const uint8_t *,size_t);

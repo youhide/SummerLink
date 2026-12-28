@@ -14,13 +14,13 @@ From the repository root, with a C11 compiler, Make, OpenSSL development headers
 sh scripts/preflight.sh
 ```
 
-This runs all portable normal/sanitized C suites, Rust format/Clippy/tests, and the generated UART/C-auth and separate-process game interoperability regressions. No CI account, serial connection or firmware flashing is used. To include all five official firmware configurations, activate the reviewed ESP-IDF v5.4.2 environment and run:
+This runs all portable normal/sanitized C suites, Rust format/Clippy/tests, and the generated UART/C-auth and separate-process game interoperability regressions. No CI account, serial connection or firmware flashing is used. To include all six official firmware configurations, activate the reviewed ESP-IDF v5.4.2 environment and run:
 
 ```sh
 PREFLIGHT_IDF=1 sh scripts/preflight.sh
 ```
 
-The command builds disabled, probe-only, direct-only, relay-enabled and encrypted-only relay images in a new ignored local build directory and checks generated feature flags, RAM-only Wi-Fi configuration and main-task stack allowance (6 KiB in ordinary profiles, 8 KiB in encrypted-only mode). It verifies Mbed TLS GCM and the SLE1/private-SLR2 symbols in the encrypted image, and absence of the SLE1 receive symbol in the other profiles. The final offline pass produced 204,960 / 282,368 / 839,808 / 839,872 / 844,576-byte images respectively with the pinned official toolchain. It never flashes or deploys. For optional native cross-library HMAC verification, provide `MBEDTLS_INCLUDE` and `MBEDTLS_LIB` from the pinned official Mbed TLS source; the preflight runs game HMAC, regional relay HMAC and SLE1 encrypted-datagram interoperability with those paths.
+The command builds disabled, probe-only, direct-only, relay-enabled, encrypted-only relay and Stadium semantic images in a new ignored local build directory and checks generated feature flags, RAM-only Wi-Fi configuration and main-task stack allowance (6 KiB in ordinary profiles, 8 KiB in encrypted-only and Stadium semantic modes). It verifies Mbed TLS GCM and the SLE1/private-SLR2 symbols in the encrypted image, and absence of the SLE1 receive symbol in the other profiles. The current official six-profile rebuild produced 204,960 / 283,904 / 841,376 / 841,456 / 846,160 / 847,568-byte images respectively. The Stadium profile had 19% of the app partition free and its required semantic bridge/mailbox symbols; the other profiles contained neither the Stadium flag nor the semantic network bridge symbol. It never flashes or deploys. For optional native cross-library HMAC verification, provide `MBEDTLS_INCLUDE` and `MBEDTLS_LIB` from the pinned official Mbed TLS source; the preflight runs game HMAC, Stadium semantic HMAC, regional relay HMAC and SLE1 encrypted-datagram interoperability with those paths.
 
 To also cross-build both original N64 game roles, activate the official libdragon toolchain described in [cooperative game](cooperative-game.md) and run:
 
@@ -73,4 +73,4 @@ Universal retail-game integration, game/build negotiation, physical performance,
 
 ## First retail game
 
-The [native Stadium cartridge endpoint](stadium-native-cartridge.md) has verified actual ordinary battles through virtual SC64/SLN3 and terminal native outage; the default real PI profile has zero physical calls. The [retail package and future bench acceptance](stadium-bench-start.md) separates source-only steps from hardware qualification and the still-disabled real retail activation. This does not change the hardware or public-release gate.
+The [native Stadium cartridge endpoint](stadium-native-cartridge.md) has verified actual full six-rental battles through virtual SC64 and the same authenticated semantic bridge used by the opt-in ESP32-S3 firmware, including independent presentation pacing, ordinary wins and native terminal confirmation; the default real PI profile has zero physical calls. The [retail package and future bench acceptance](stadium-bench-start.md) separates source-only steps from hardware qualification and the still-disabled real retail activation. This does not change the hardware or public-release gate.

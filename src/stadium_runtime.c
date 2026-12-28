@@ -46,6 +46,18 @@ static bool receive_action(void *ctx,const uint8_t *packet,size_t n){
     if(s->action_pending)return sl_action_same(&s->remote_action,&a);
     s->remote_action=a;s->action_pending=true;return true;
 }
+static bool receive_terminal(void *ctx,const uint8_t *packet,size_t n){
+    sl_stadium_runtime *s=ctx;sl_terminal a;
+    if(!s->semantic_mode||!sl_terminal_decode(packet,n,&a)||a.type!=SL_TERMINAL_CONFIRM||
+       a.session!=s->game.lockstep.session||a.role!=1-s->game.player)return false;
+    if(s->terminal_pending)return s->remote_terminal.digest==a.digest&&s->remote_terminal.frame==a.frame&&s->remote_terminal.winner==a.winner;
+    s->remote_terminal=a;s->terminal_pending=true;return true;
+}
+sl_result sl_stadium_runtime_take_terminal(sl_stadium_runtime *s,sl_terminal *out){
+    if(s->failed||!out)return SL_BAD;
+    if(!s->terminal_pending)return SL_WAIT;
+    *out=s->remote_terminal;s->terminal_pending=false;return SL_OK;
+}
 sl_result sl_stadium_runtime_take_action(sl_stadium_runtime *s,sl_action *out){
     if(s->failed||!out)return SL_BAD;
     if(!s->action_pending)return SL_WAIT;
@@ -63,6 +75,8 @@ sl_result sl_stadium_runtime_step(sl_stadium_runtime *s,uint64_t now,sl_input co
     if(r==SL_OK){
         if(n>=SL_APP_HEADER+4&&!memcmp(packet+SL_APP_HEADER,SL_ACTION_MAGIC,4))
             r=sl_app_receive(&s->game.control,packet,n,receive_action,s,ack);
+        else if(n>=SL_APP_HEADER+4&&!memcmp(packet+SL_APP_HEADER,SL_TERMINAL_MAGIC,4))
+            r=sl_app_receive(&s->game.control,packet,n,receive_terminal,s,ack);
         else r=sl_game_remote(&s->game,packet,n,ack);
         if(r!=SL_OK||sl_cart_queue_ack(&s->cart,ack,sizeof ack)!=SL_OK)return fail(s);
     }else if(r==SL_BAD)return fail(s);

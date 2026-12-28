@@ -27,7 +27,9 @@ static void prompt(sl_setup_field field,bool lan) {
     /* Fixed text only: never format a user-supplied field into the console. */
     switch(field) {
     case SL_SETUP_MODE:
-#if CONFIG_SUMMERLINK_ENABLE_ENCRYPTED_RELAY
+#if CONFIG_SUMMERLINK_ENABLE_STADIUM_SEMANTIC
+        printf("Transport STADIUM only: ");
+#elif CONFIG_SUMMERLINK_ENABLE_ENCRYPTED_RELAY
         printf("Transport RELAY_ENCRYPTED only: ");
 #else
         printf("Transport DIRECT or RELAY: ");
@@ -67,7 +69,9 @@ bool sl_local_setup(bool enable_lan,sl_runtime_config *result) {
     uart_ready=true;
     (void)uart_flush_input(UART_NUM_0);
     sl_setup setup;
-#if CONFIG_SUMMERLINK_ENABLE_ENCRYPTED_RELAY
+#if CONFIG_SUMMERLINK_ENABLE_STADIUM_SEMANTIC
+    sl_setup_init_stadium(&setup,enable_lan,(uint64_t)esp_timer_get_time()/1000u);
+#elif CONFIG_SUMMERLINK_ENABLE_ENCRYPTED_RELAY
     sl_setup_init_features(&setup,enable_lan,true,true,(uint64_t)esp_timer_get_time()/1000u);
 #elif CONFIG_SUMMERLINK_ENABLE_RELAY
     sl_setup_init_mode(&setup,enable_lan,true,(uint64_t)esp_timer_get_time()/1000u);

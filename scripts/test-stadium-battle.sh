@@ -22,7 +22,7 @@ sh scripts/build-stadium-input-hook.sh "$work/payload"
 python3 tools/rom-adapter/stadium_input_diagnostic.py "$rom" "$work/payload/text.bin" "$work/payload/inactive.bin" "$work/payload/trap.bin" "$work/diagnostic.z64"
 "${CC:-cc}" -Wall -Wextra -Werror -fPIC -shared -I"$bundle/api" adapters/pokemon-stadium/scripted_input.c -o "$work/input.so"
 "${CC:-cc}" -Wall -Wextra -Werror -Wshadow -Isrc -Itests -Iadapters/pokemon-stadium -I"$bundle/api" \
-    adapters/pokemon-stadium/battle_smoke.c adapters/pokemon-stadium/emulator_link.c \
+    adapters/pokemon-stadium/battle_smoke.c adapters/pokemon-stadium/emulator_link.c src/stadium_bridge.c \
     src/stadium_clock.c src/summerlink.c src/auth.c src/provision.c tests/crypto_openssl.c \
     -L"$debugger" -Wl,-rpath,"$debugger" -Wl,-l:libmupen64plus.so.2 -ldl -lcrypto -o "$work/battle"
 python3 - "$work" <<'PY2'

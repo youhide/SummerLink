@@ -195,4 +195,25 @@ static void encrypted_mode(void){
     assert(memcmp(cfg.secret,cfg.relay_secret,32)&&zero(s.config.secret,32));
     sl_secure_clear(&cfg,sizeof cfg);
 }
-int main(void){fields();aborts();subnet();fuzz();relay_mode();encrypted_mode();puts("PASS");return 0;}
+static void stadium_mode(void){
+    sl_setup s;sl_runtime_config cfg;
+    sl_setup_init_stadium(&s,false,0);assert(s.field==SL_SETUP_ABORTED);
+    sl_setup_init_stadium(&s,true,0);
+    assert(line(&s,"DIRECT",1)==SL_SETUP_INVALID);
+    assert(line(&s,"RELAY",1)==SL_SETUP_INVALID);
+    assert(line(&s,"RELAY_ENCRYPTED",1)==SL_SETUP_INVALID);
+    for(unsigned i=0;i<2;i++){
+        assert(line(&s,"STADIUM",1+i)==SL_SETUP_ADVANCE);
+        assert(line(&s,"Local WiFi",1+i)==SL_SETUP_ADVANCE&&line(&s,"pass word!",1+i)==SL_SETUP_ADVANCE);
+        assert(line(&s,"8.8.8.8",1+i)==SL_SETUP_INVALID);
+        assert(line(&s,"192.168.20.42",1+i)==SL_SETUP_ADVANCE);
+        assert(line(&s,"",1+i)==SL_SETUP_ADVANCE&&line(&s,"",1+i)==SL_SETUP_ADVANCE);
+        assert(line(&s,"1",1+i)==SL_SETUP_ADVANCE&&line(&s,"1",1+i)==SL_SETUP_ADVANCE);
+        assert(line(&s,fixture_key,1+i)==SL_SETUP_ADVANCE&&!sl_setup_take(&s,&cfg));
+        if(i==0)assert(line(&s,"RESTART",2)==SL_SETUP_RESTART&&s.stadium_enabled&&s.field==SL_SETUP_MODE&&zero(s.config.secret,32));
+    }
+    assert(line(&s,"START",2)==SL_SETUP_AUTHORIZED&&sl_setup_take(&s,&cfg));
+    assert(cfg.stadium&&!cfg.relay&&!cfg.encrypted&&zero(s.config.secret,32));
+    sl_secure_clear(&cfg,sizeof cfg);
+}
+int main(void){fields();aborts();subnet();fuzz();relay_mode();encrypted_mode();stadium_mode();puts("PASS");return 0;}

@@ -24,9 +24,9 @@ sh scripts/build-stadium-input-hook.sh "$work/input-hook"
 sh scripts/build-stadium-resident-clock.sh "$work/clock"
 sh scripts/build-stadium-runtime-probe.sh "$work/probe"
 sh scripts/build-stadium-retail-runtime.sh "$work/runtime"
-python3 - "$work" <<'PY'
+python3 - "$work" "${STADIUM_SIX:-0}" <<'PY'
 import pathlib,secrets,sys
-d=pathlib.Path(sys.argv[1])
+d=pathlib.Path(sys.argv[1]);six=sys.argv[2]=="1"
 (d/"session.key").write_bytes(secrets.token_bytes(40))
 PY
 python3 tools/rom-adapter/stadium_retail_runtime.py "$rom" "$work/input-hook" "$work/clock" "$work/probe" "$work/runtime/full-loader" "$work/runtime" "$work/inactive.z64"
@@ -37,8 +37,14 @@ done
 "${CC:-cc}" -Wall -Wextra -Werror -fPIC -shared -I"$bundle/api" adapters/pokemon-stadium/mock_input.c -o "$work/mock-input.so"
 "${CC:-cc}" -Wall -Wextra -Werror -Wshadow -I"$bundle/api" adapters/pokemon-stadium/retail_inactive_smoke.c \
     -L"$debugger" -Wl,-rpath,"$debugger" -Wl,-l:libmupen64plus.so.2 -ldl -o "$work/inactive"
+fixture=adapters/pokemon-stadium/native_cart_smoke.c
+case "${STADIUM_SIX:-0}" in
+    0) ;;
+    1) fixture=adapters/pokemon-stadium/native_six_smoke.c;;
+    *) echo 'STADIUM_SIX must be 0 or 1' >&2; exit 1;;
+esac
 "${CC:-cc}" -Wall -Wextra -Werror -Wshadow -Isrc -Itests -Iadapters/pokemon-stadium -I"$bundle/api" \
-    adapters/pokemon-stadium/native_cart_smoke.c adapters/pokemon-stadium/emulator_link.c \
+    "$fixture" adapters/pokemon-stadium/emulator_link.c src/stadium_bridge.c \
     src/stadium_clock.c src/stadium_action.c src/summerlink.c src/session.c src/auth.c src/provision.c tests/crypto_openssl.c \
     -L"$debugger" -Wl,-rpath,"$debugger" -Wl,-l:libmupen64plus.so.2 -ldl -lcrypto -o "$work/battle"
 cd "$bundle"
@@ -62,9 +68,9 @@ for phase in battle outage; do
     wait "$pid0"; pid0=
     wait "$pid1"; pid1=
 done
-python3 - "$work" <<'PY'
+python3 - "$work" "${STADIUM_SIX:-0}" <<'PY'
 import pathlib,re,sys
-d=pathlib.Path(sys.argv[1])
+d=pathlib.Path(sys.argv[1]);six=sys.argv[2]=="1"
 inactive=(d/"inactive.log").read_text()
 assert "Inactive runtime marker 534c5254 native polls 574 physical PI calls 0" in inactive and "digest 784cb342e1c96005" in inactive
 print("Default-inactive physical runtime: 600 frames, 574 original controller polls, zero physical PI calls.")
@@ -84,7 +90,12 @@ def parse(role):
     assert native[0]=="1" and int(native[1])>0 and all(int(x)>0 for x in bus[:4]) and bus[4]=="3"
     assert int(hp[0])>0 and int(hp[1])>0 and int(hp[2])*int(hp[3])==0 and int(hp[5])>=1 and hp[6]=="1"
     assert active[0]==str(role) and int(active[1])>0
-    assert "Team commits 2, Trainer_AddPokemon 2, battle entries 1" in t
+    assert f"Team commits 2, Trainer_AddPokemon {12 if six else 2}, battle entries 1" in t
+    ko=()
+    if six:
+        ko=get(t,r"Distinct KO masks ([0-9a-f]{2})/([0-9a-f]{2}) replacement count (\d+)/(\d+)")
+        assert int(ko[0],16)==63 or int(ko[1],16)==63
+        assert int(ko[2])+int(ko[3])>=5
     assert int(result[2])>0 and int(result[7]) in (1,2)
     assert clock[1]==clock[6]=="0" and int(clock[4])>0 and int(clock[5])>0
     semantic=get(t,r"Semantic menu polls (\d+) local battle polls (\d+) decisions (\d+) original commits (\d+) digest ([0-9a-f]{16}) sent/dropped (\d+)/(\d+)")
@@ -95,7 +106,7 @@ def parse(role):
     assert int(inputs[2])==int(semantic[0])+int(semantic[1])
     assert inputs[5:8]==("0","0","0")
     print(f"Role {role}: {clock[2]} confirmed menu polls, {semantic[1]} independent battle polls, {semantic[2]} semantic decisions, {bus[0]} native reads, {bus[1]} native writes, {clock[4]} omitted UDP datagrams, {result[2]} turns, HP {hp[0]}/{hp[1]} -> {hp[2]}/{hp[3]}, winner {result[7]}")
-    return result[2:8],clock[0],hp,semantic[2:5],terminal[0]
+    return result[2:8],clock[0],hp,semantic[2:5],terminal[0],ko
 assert parse(0)==parse(1),"Native peers diverged"
 for role in (0,1):
     text=(d/f"outage-{role}.log").read_text()
