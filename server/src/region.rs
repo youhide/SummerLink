@@ -248,6 +248,35 @@ impl Region {
         }
         self.provision_mode(now, id, session, keys, RoomMode::Encrypted, STADIUM_ROOM_MS)
     }
+    /// Parse exactly the static owner-local room service format. No room
+    /// file can implicitly enable encrypted mode, ordinary mode or a broker.
+    pub fn provision_static_line(&mut self, now: u64, line: &str, encrypted_only: bool) -> bool {
+        let f: Vec<_> = line.split(' ').collect();
+        let fields = if encrypted_only {
+            if f.len() != 5 || !matches!(f[0], "encrypted" | "stadium") {
+                return false;
+            }
+            &f[1..]
+        } else {
+            if f.len() != 4 {
+                return false;
+            }
+            &f[..]
+        };
+        let Some(session) = unhex::<8>(fields[1]).map(u64::from_be_bytes) else {
+            return false;
+        };
+        let (Some(a), Some(b)) = (unhex(fields[2]), unhex(fields[3])) else {
+            return false;
+        };
+        if encrypted_only && f[0] == "stadium" {
+            self.provision_stadium_encrypted(now, fields[0], session, [a, b])
+        } else if encrypted_only {
+            self.provision_encrypted(now, fields[0], session, [a, b])
+        } else {
+            self.provision(now, fields[0], session, [a, b])
+        }
+    }
     fn provision_mode(
         &mut self,
         now: u64,

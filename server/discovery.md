@@ -39,3 +39,15 @@ cargo test --locked --test loopback
 The first suite exercises challenge and acknowledgement loss, wrong-source and stale responses, retries, renewal scheduling, expiration, unique endpoint enforcement, strict list parsing and exact-size nonce-echo matching. The second starts a real catalog process, two independent regional service processes and the client executable. It checks that both discovered addresses are the actual room service endpoints, admits a room HELLO at a listed endpoint, measures and sorts reachability, stops one regional service while its catalog lease is still present, and confirms that it is no longer selected. Direct probing still works after the catalog stops.
 
 The ESP32 firmware does not use this selection path yet. Remote identities, encryption, authenticated public directory replies, abuse controls, repeated quality measurements and automatic direct-versus-relay connectivity selection remain to be designed. No Internet endpoints or external services are accessed.
+
+## Stadium private-room selection
+
+The current catalog lists only authenticated loopback regional service
+endpoints and measured local reachability; it does not advertise private
+Stadium rooms or provide their keys. Do not use a plain `select` result as
+proof that a service hosts the exact encrypted game profile. The reviewed
+owner chooses the private regional endpoint and prepares a fresh
+[Stadium room bundle](pair.md#prepare-a-private-stadium-room-in-one-command)
+for that endpoint. The checker binds both role records and both UART streams
+to this exact address and the same session. This reduces manual setup while
+leaving the catalog optional and no public matchmaking service enabled.

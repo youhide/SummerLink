@@ -99,31 +99,7 @@ fn region(
     };
     let contents = private_file(path)?;
     for line in contents.lines() {
-        let f: Vec<_> = line.split(' ').collect();
-        let fields = if encrypted_only {
-            if f.len() != 5 || !matches!(f[0], "encrypted" | "stadium") {
-                return Err(invalid());
-            }
-            &f[1..]
-        } else {
-            if f.len() != 4 {
-                return Err(invalid());
-            }
-            &f[..]
-        };
-        let session = u64::from_be_bytes(unhex::<8>(fields[1]).ok_or_else(invalid)?);
-        let keys = [
-            unhex(fields[2]).ok_or_else(invalid)?,
-            unhex(fields[3]).ok_or_else(invalid)?,
-        ];
-        let added = if encrypted_only && f[0] == "stadium" {
-            region.provision_stadium_encrypted(0, fields[0], session, keys)
-        } else if encrypted_only {
-            region.provision_encrypted(0, fields[0], session, keys)
-        } else {
-            region.provision(0, fields[0], session, keys)
-        };
-        if !added {
+        if !region.provision_static_line(0, line, encrypted_only) {
             return Err(invalid());
         }
     }
@@ -397,6 +373,14 @@ fn main() -> io::Result<()> {
             Path::new(&args[3]),
             Path::new(&args[4]),
         ),
+        Some("prepare-stadium-room") if args.len() == 6 => local_ipc::prepare_stadium_room(
+            args[2].parse().map_err(|_| invalid())?,
+            [Path::new(&args[3]), Path::new(&args[4])],
+            Path::new(&args[5]),
+        ),
+        Some("check-stadium-room") if args.len() == 3 => {
+            local_ipc::check_stadium_room(Path::new(&args[2]))
+        }
         Some("provision-pair") if args.len() == 8 => local_ipc::provision_pair(
             [Path::new(&args[2]), Path::new(&args[3])],
             [Path::new(&args[4]), Path::new(&args[5])],
@@ -422,7 +406,7 @@ fn main() -> io::Result<()> {
         }
         Some("list") if args.len() == 3 => list(addr(&args[2])?),
         _ => {
-            eprintln!("usage: summerlink-directory catalog LOOPBACK:PORT PRIVATE_CONFIG | region LOOPBACK:PORT PRIVATE_ROOMS [CATALOG:PORT ID PRIVATE_KEY] | region-encrypted LOOPBACK:PORT PRIVATE_ROOMS | region-encrypted-lan PRIVATE_IP:PORT INTERFACE PRIVATE_ROOMS | region-local LOOPBACK:PORT PRIVATE_ROOMS BROKER_DIRECTORY [CATALOG:PORT ID PRIVATE_KEY] | region-lan PRIVATE_IP:PORT INTERFACE PRIVATE_ROOMS [BROKER_DIRECTORY] | create-room BROKER_DIRECTORY ROLE_FILE INVITE_FILE | join-room BROKER_DIRECTORY INVITE_FILE ROLE_FILE | provision-pair ROLE_A ROLE_B WIFI_0 WIFI_1 UART_0 UART_1 | provision-direct-pair SESSION LOCAL_0 LOCAL_1 UART_0 UART_1 | relay-peer ROLE_FILE LOCAL:PORT GAME:PORT | relay-peer-encrypted ROLE_FILE LOCAL:PORT GAME:PORT | list LOOPBACK:PORT | select LOOPBACK:PORT | probe LOOPBACK:PORT");
+            eprintln!("usage: summerlink-directory catalog LOOPBACK:PORT PRIVATE_CONFIG | region LOOPBACK:PORT PRIVATE_ROOMS [CATALOG:PORT ID PRIVATE_KEY] | region-encrypted LOOPBACK:PORT PRIVATE_ROOMS | region-encrypted-lan PRIVATE_IP:PORT INTERFACE PRIVATE_ROOMS | region-local LOOPBACK:PORT PRIVATE_ROOMS BROKER_DIRECTORY [CATALOG:PORT ID PRIVATE_KEY] | region-lan PRIVATE_IP:PORT INTERFACE PRIVATE_ROOMS [BROKER_DIRECTORY] | create-room BROKER_DIRECTORY ROLE_FILE INVITE_FILE | join-room BROKER_DIRECTORY INVITE_FILE ROLE_FILE | prepare-stadium-room PRIVATE_IP:PORT WIFI_0 WIFI_1 NEW_DIRECTORY | check-stadium-room DIRECTORY | provision-pair ROLE_A ROLE_B WIFI_0 WIFI_1 UART_0 UART_1 | provision-direct-pair SESSION LOCAL_0 LOCAL_1 UART_0 UART_1 | relay-peer ROLE_FILE LOCAL:PORT GAME:PORT | relay-peer-encrypted ROLE_FILE LOCAL:PORT GAME:PORT | list LOOPBACK:PORT | select LOOPBACK:PORT | probe LOOPBACK:PORT");
             Err(invalid())
         }
     }

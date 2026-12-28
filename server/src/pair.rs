@@ -17,6 +17,7 @@ pub enum PairError {
     DirectFields,
     DuplicateEndpoint,
     Session,
+    StadiumRoom,
 }
 impl fmt::Display for PairError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -34,6 +35,7 @@ impl fmt::Display for PairError {
             Self::DirectFields => "invalid direct fields: expected SSID, WPA2 passphrase, local UDP port and local private IPv4",
             Self::DuplicateEndpoint => "direct players must have distinct private IPv4 addresses",
             Self::Session => "expected a nonzero 16-digit hexadecimal game session",
+            Self::StadiumRoom => "invalid or mismatched private Stadium room bundle",
         })
     }
 }
@@ -133,6 +135,134 @@ impl WifiFields {
             local_port,
         })
     }
+}
+/// Self-contained owner-local room preparation. The relay config contains
+/// only the two admission keys. The independent game key remains in the
+/// two player field streams; the readiness receipt contains no secrets.
+pub struct StadiumRoomBundle {
+    pub region: String,
+    pub roles: [String; 2],
+    pub uart: [String; 2],
+    pub ready: String,
+}
+fn stadium_record(
+    room: &str,
+    session: u64,
+    endpoint: SocketAddr,
+    role: usize,
+    key: &[u8; 32],
+) -> String {
+    format!(
+        "SLB3 credentials {room} {session:016x} {endpoint} {role} {}\n",
+        hex(key)
+    )
+}
+fn stadium_region(room: &str, session: u64, keys: [&[u8; 32]; 2]) -> String {
+    format!(
+        "stadium {room} {session:016x} {} {}\n",
+        hex(keys[0]),
+        hex(keys[1])
+    )
+}
+fn stadium_receipt(room: &str, session: u64, endpoint: SocketAddr) -> String {
+    format!("SUMMERLINK-STADIUM-ROOM-1\nmode STADIUM_RELAY\nroom {room}\nsession {session:016x}\nendpoint {endpoint}\nlease_ms {}\nlocal START required\n", crate::region::STADIUM_ROOM_MS)
+}
+pub fn build_stadium_room(
+    endpoint: SocketAddr,
+    wifi: [WifiFields; 2],
+    mut random: impl FnMut() -> Option<[u8; 32]>,
+) -> Result<StadiumRoomBundle, PairError> {
+    if !private_endpoint(endpoint) {
+        return Err(PairError::StadiumRoom);
+    }
+    let seed = random()
+        .filter(crate::varied_key)
+        .ok_or(PairError::GameEntropy)?;
+    let session = u64::from_be_bytes(seed[..8].try_into().map_err(|_| PairError::GameEntropy)?);
+    if session == 0 {
+        return Err(PairError::Session);
+    }
+    let room = format!("st-{}", hex(&seed[8..14]));
+    let keys = [
+        random()
+            .filter(crate::varied_key)
+            .ok_or(PairError::GameEntropy)?,
+        random()
+            .filter(crate::varied_key)
+            .ok_or(PairError::GameEntropy)?,
+    ];
+    if keys.contains(&seed) {
+        return Err(PairError::GameEntropy);
+    }
+    let game = random()
+        .filter(|k| crate::varied_key(k) && *k != seed)
+        .ok_or(PairError::GameEntropy)?;
+    let roles = std::array::from_fn(|i| stadium_record(&room, session, endpoint, i, &keys[i]));
+    let uart = build_pair(
+        RoleRecord::parse(&roles[0])?,
+        RoleRecord::parse(&roles[1])?,
+        wifi,
+        || Some(game),
+    )?;
+    let region = stadium_region(&room, session, [&keys[0], &keys[1]]);
+    let ready = stadium_receipt(&room, session, endpoint);
+    let bundle = StadiumRoomBundle {
+        region,
+        roles,
+        uart,
+        ready,
+    };
+    verify_stadium_room(&bundle)?;
+    Ok(bundle)
+}
+/// Check the exact room, both role records, both UART streams and readiness
+/// receipt. This does not contact the server, determine live lease status,
+/// or authorize either device.
+pub fn verify_stadium_room(bundle: &StadiumRoomBundle) -> Result<(), PairError> {
+    let err = PairError::StadiumRoom;
+    let a = RoleRecord::parse(&bundle.roles[0])?;
+    let b = RoleRecord::parse(&bundle.roles[1])?;
+    if !a.stadium
+        || !b.stadium
+        || a.role != 0
+        || b.role != 1
+        || a.session != b.session
+        || a.room != b.room
+        || a.endpoint != b.endpoint
+        || a.key == b.key
+    {
+        return Err(err);
+    }
+    if bundle.region != stadium_region(&a.room, a.session, [&a.key, &b.key])
+        || bundle.ready != stadium_receipt(&a.room, a.session, a.endpoint)
+        || bundle.roles[0] != stadium_record(&a.room, a.session, a.endpoint, 0, &a.key)
+        || bundle.roles[1] != stadium_record(&b.room, b.session, b.endpoint, 1, &b.key)
+    {
+        return Err(err);
+    }
+    let fields: Vec<Vec<&str>> = bundle
+        .uart
+        .iter()
+        .map(|u| u.strip_suffix('\n').unwrap_or(u).split('\n').collect())
+        .collect();
+    if fields.iter().any(|f| f.len() != 11) {
+        return Err(err);
+    }
+    let game = unhex::<32>(fields[0][8]).ok_or(err)?;
+    let wifi = [
+        WifiFields::parse(&format!(
+            "{}\n{}\n{}\n",
+            fields[0][1], fields[0][2], fields[0][4]
+        ))?,
+        WifiFields::parse(&format!(
+            "{}\n{}\n{}\n",
+            fields[1][1], fields[1][2], fields[1][4]
+        ))?,
+    ];
+    if build_pair(a, b, wifi, || Some(game))? != bundle.uart {
+        return Err(err);
+    }
+    Ok(())
 }
 /// An owner-local pair of firmware field streams, ordered by player role.
 /// Final START is deliberately omitted.

@@ -67,6 +67,7 @@ sh scripts/preflight.sh
 - [ESP32-S3 firmware setup and troubleshooting](docs/firmware.md)
 - [Pokémon Stadium semantic bridge](docs/stadium-bridge.md)
 - [Encrypted Pokémon Stadium regional mode](docs/stadium-regional.md)
+- [Prepare and verify a private Stadium room](server/pair.md#prepare-a-private-stadium-room-in-one-command)
 - [Local runtime Wi-Fi provisioning](docs/local-setup.md)
 - [Optional regional firmware transport](docs/relay-mode.md)
 - [Paired private UART configuration](server/pair.md)

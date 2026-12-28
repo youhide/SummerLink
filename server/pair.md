@@ -91,6 +91,76 @@ The native tests verify matching room/session/endpoint/roles, separate keys, str
 
 The generated streams are then consumed by the existing C firmware setup parser. The test proves that the parser remains at the explicit confirmation step, authorizes START only inside the host simulation, initializes independent SLR1 credentials, performs mutual SLN3 game authentication with the generated shared key, and rejects forged and replayed game packets. The process test also creates a Direct pair, verifies complementary addresses and ports, rejects a zero session and output collision, feeds both streams into the actual Direct firmware parser, and checks mutual SLN3 authentication plus forged/replayed datagram rejection. The direct unit tests cover malformed endpoints, duplicate addresses, invalid session and degenerate entropy. Repeated generation produces a different game key. No device, actual private interface or real network credentials are involved.
 
+### Prepare a private Stadium room in one command
+
+For the initial retail profile, use `prepare-stadium-room` rather than
+manually generating a room row, game session, two role secrets and a
+separate game secret. First prepare both private Wi-Fi field files using the
+three-line format above. Choose a new directory under an existing owner-only
+(mode 0700) parent. Use the **reviewed private IPv4 endpoint of the regional
+service**, not an assumed public address or a directory advertisement:
+
+```sh
+# Replace the example endpoint only after reviewing the actual bench interface.
+# wifi0.local and wifi1.local are owner-private input files made above.
+base="$HOME/.summerlink-local"
+cargo run --manifest-path server/Cargo.toml --locked -- prepare-stadium-room \
+  192.168.50.20:42464 "$base/wifi0.local" "$base/wifi1.local" "$base/stadium-match"
+cargo run --manifest-path server/Cargo.toml --locked -- check-stadium-room "$base/stadium-match"
+```
+
+The output is an owner-only hierarchy, with mode-0600 files:
+
+```text
+stadium-match/
+├── READY                    # nonsecret local consistency receipt
+├── region/
+│   └── rooms.local          # server admission keys only; no game key or Wi-Fi credentials
+├── player-0/
+│   ├── role.local           # role 0 admission record
+│   └── uart.local           # role 0 private field stream
+└── player-1/
+    ├── role.local           # role 1 admission record
+    └── uart.local           # role 1 private field stream
+```
+
+The receipt is published last, after all complete files are written and
+synced. A failed or interrupted preparation can leave an owner-private
+incomplete directory; it has no valid `READY` receipt. Never hand it off.
+The checker validates all five credential files against the receipt,
+including the exact mode, endpoint, room, session, two distinct admission
+keys and the independent shared game key. It rejects mixed bundles, edited
+or missing fields, non-private files and symbolic-link child directories.
+Neither command prints credentials, contacts a network service, reads a
+serial device, starts a game or includes START.
+
+Only the regional operator receives `region/rooms.local`. Each player
+receives **only their own** `uart.local` (and their own role record if needed
+for an engineering client), through a secure channel. Do not share the
+entire bundle, another player's files or the Wi-Fi input files. Keep all
+five files private and outside version control. The `READY` receipt only
+means the local artifacts agree; it is not proof the service is running,
+its interface is approved, or the hardware is safe to connect. The game
+secret never appears in the regional room config.
+
+After all electrical and interface gates are satisfied, the operator may
+use the existing explicit `region-encrypted-lan` command with the generated
+`region/rooms.local` and the reviewed interface. The generated player UART
+streams stop at the manual confirmation step. The 30-minute room lease starts
+when the service loads the row, not when the files are prepared; it never
+renews from traffic. Do not restart a room using the old files: prepare a
+fresh directory and keys for each new match or service restart. The helper
+never deletes or overwrites an existing bundle. It does not assert live lease
+status, make an encrypted room discoverable on the catalog, or distribute
+secrets over a public service.
+
+The process regression `cargo test --locked --test stadium_room_process`
+uses the actual static room parser, synthetic private subnet admission,
+absolute lease expiry and the real C firmware parser and independent
+SLE1 game authentication. It deliberately rejects public endpoints, insecure
+paths, interrupted preparation, corrupted/mixed bundles and entropy reuse.
+No actual interface, device or external service is accessed.
+
 ### Stadium encrypted regional role files
 
 Two matching owner-private SLB3 records use the same field order as SLB2

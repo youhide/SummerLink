@@ -68,6 +68,13 @@ OpenSSL and official Mbed TLS interoperate across the actual Rust relay.
 
 ## Future reviewed private regional bench (not a consumer activation)
 
+Prefer the [one-command private Stadium room preparation and verification](../server/pair.md#prepare-a-private-stadium-room-in-one-command)
+helper. It produces the reviewed node's owner-private room config and the
+two complementary player UART streams in a fresh directory, with separate
+role admission keys and an independent game key. No network, serial or
+START action is performed, and the readiness receipt is not hardware or
+live service approval.
+
 A reviewed owner may configure an encrypted-only private regional node
 using the existing [SLR2 private interface policy](encrypted-private-first-run.md).
 The private room file must be mode 0600 and contains an explicit

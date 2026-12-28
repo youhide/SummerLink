@@ -4,7 +4,7 @@ use std::{
     fs::{self, File, OpenOptions},
     io::{self, Read, Write},
     net::SocketAddr,
-    os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt},
+    os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt},
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
@@ -351,4 +351,87 @@ pub fn provision_direct_pair(
     let output_files = [new_output(output_files[0])?, new_output(output_files[1])?];
     let bundle = build_direct_pair(session, peers, || random().ok()).map_err(err)?;
     publish_private_pair(output_files, [&bundle[0], &bundle[1]])
+}
+
+/// Create a fresh owner-only hierarchy; publish complete private files and
+/// the readiness receipt last. An interrupted preparation has no READY
+/// marker and must not be consumed. No network or serial action is taken.
+pub fn prepare_stadium_room(
+    endpoint: SocketAddr,
+    wifi_files: [&Path; 2],
+    output: &Path,
+) -> io::Result<()> {
+    use summerlink_directory::pair::{build_stadium_room, WifiFields};
+    let err = |e: summerlink_directory::pair::PairError| {
+        io::Error::new(io::ErrorKind::InvalidInput, e.to_string())
+    };
+    let dest = new_output(output)?;
+    let (_, owner) = private_directory(dest.parent().ok_or_else(invalid)?)?;
+    let wifi = [
+        WifiFields::parse(&read_private(wifi_files[0], owner, 128)?).map_err(err)?,
+        WifiFields::parse(&read_private(wifi_files[1], owner, 128)?).map_err(err)?,
+    ];
+    let bundle = build_stadium_room(endpoint, wifi, || random().ok()).map_err(err)?;
+    let make = |path: &Path| fs::DirBuilder::new().mode(0o700).create(path);
+    make(&dest)?;
+    for name in ["region", "player-0", "player-1"] {
+        make(&dest.join(name))?;
+    }
+    let files = [
+        (dest.join("region/rooms.local"), bundle.region.as_str()),
+        (dest.join("player-0/role.local"), bundle.roles[0].as_str()),
+        (dest.join("player-1/role.local"), bundle.roles[1].as_str()),
+        (dest.join("player-0/uart.local"), bundle.uart[0].as_str()),
+        (dest.join("player-1/uart.local"), bundle.uart[1].as_str()),
+    ];
+    for (path, contents) in files {
+        let staged = stage_private_file(&path, contents)?;
+        fs::hard_link(&staged.path, &path)?;
+    }
+    for name in ["region", "player-0", "player-1"] {
+        File::open(dest.join(name))?.sync_all()?;
+    }
+    let ready = dest.join("READY");
+    let staged = stage_private_file(&ready, &bundle.ready)?;
+    fs::hard_link(&staged.path, &ready)?;
+    let synced = File::open(&dest)
+        .and_then(|f| f.sync_all())
+        .and_then(|_| File::open(dest.parent().ok_or_else(invalid)?))
+        .and_then(|f| f.sync_all());
+    if let Err(e) = synced {
+        remove_if_same_file(&ready, &staged.path);
+        return Err(e);
+    }
+    Ok(())
+}
+pub fn check_stadium_room(path: &Path) -> io::Result<()> {
+    use summerlink_directory::pair::{verify_stadium_room, StadiumRoomBundle};
+    if !fs::symlink_metadata(path)?.is_dir() {
+        return Err(invalid());
+    }
+    let (dir, owner) = private_directory(path)?;
+    // Reject symlinked or non-private child directories as well as files.
+    for name in ["region", "player-0", "player-1"] {
+        let m = fs::symlink_metadata(dir.join(name))?;
+        if !m.is_dir() || m.uid() != owner || m.permissions().mode() & 0o077 != 0 {
+            return Err(invalid());
+        }
+    }
+    let read = |name: &str, max| read_private(&dir.join(name), owner, max);
+    let bundle = StadiumRoomBundle {
+        ready: read("READY", 256)?,
+        region: read("region/rooms.local", 256)?,
+        roles: [
+            read("player-0/role.local", 256)?,
+            read("player-1/role.local", 256)?,
+        ],
+        uart: [
+            read("player-0/uart.local", 512)?,
+            read("player-1/uart.local", 512)?,
+        ],
+    };
+    verify_stadium_room(&bundle)
+        .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e.to_string()))?;
+    println!("Private Stadium room bundle verified; no network or device action performed.");
+    Ok(())
 }
