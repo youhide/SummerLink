@@ -37,6 +37,7 @@ The portable command performs twelve C suites in both normal and ASan/UBSan conf
 | Area | Offline evidence |
 |---|---|
 | Cartridge/USB transport | Strict descriptors, DTR/DSR reset, bounded 20-second startup gate, terminal probe-only completion, asynchronous ownership and partial-transfer/disconnect/timeout tests |
+| Linux reference opponent | Two actual Linux peers with direct UDP and a loopback fault proxy; identical confirmed-input digest and positions at tick 120, including sanitized execution |
 | Cooperative N64 service | Bounded PI word and command state machine, ACK priority, immutable in-flight output, pacing and fault tests |
 | LAN multiplayer | Real local UDP, auth/replay rejection, reordering, one-way outage recovery, cumulative progress and capture retention |
 | Local provisioning | Bounded parser, no build-time credentials/key, local START/abort/restart, private subnet restrictions and clearing tests |
@@ -52,6 +53,8 @@ The independent [community directory](../server/README.md) can also be built and
 - Firmware binds the originally verified private station address, rejects masks extending into public ranges, and checks the interface/address/mask on DHCP events plus a 100 ms fallback. Portable regression tests cover broad-prefix rejection, unchanged renewal and changed bindings. Actual private-NIC bind, interface/route changes while traffic flows, and private-source enforcement on a real reviewed Linux LAN remain unverified. The isolated test environment has loopback only; synthetic interface/route records and live loopback processes are not a substitute for this gate.
 
 ## Physical prerequisites (not yet verified)
+
+The [single-console engineering smoke path](single-console-smoke.md) uses a scripted Linux opponent in place of the second physical setup. It is a bounded reference test only; no board, cartridge, console or physical private interface has been verified.
 
 Use the staged [installation and first-run guide](getting-started.md) only after the applicable gates below have been reviewed.
 

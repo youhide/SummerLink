@@ -27,7 +27,7 @@ For compilation:
 - A C11 compiler, Make, OpenSSL development library and a Rust toolchain with Cargo/rustfmt/Clippy for the Linux preflight and optional server.
 - An installed [official libdragon](https://github.com/DragonMinded/libdragon) toolchain compatible with the [pinned demo build](cooperative-game.md#original-n64-demo-source), for the original N64 homebrew.
 
-For two physical players, each needs an original N64, working SummerCart64 with its own configured SD card/menu, controller/display, and its own **reviewed** ESP32-S3 host-capable bridge. A standard USB-C cable or the presence of two USB-C connectors is not proof of safe host support. Direct mode needs a trusted WPA2 private IPv4 LAN, with both bridges on the same directly connected subnet.
+For a future single-console engineering smoke test, the [Linux reference opponent](single-console-smoke.md) replaces the second physical setup; the first bridge must still be independently qualified. For two physical players, each needs an original N64, working SummerCart64 with its own configured SD card/menu, controller/display, and its own **reviewed** ESP32-S3 host-capable bridge. A standard USB-C cable or the presence of two USB-C connectors is not proof of safe host support. Direct mode needs a trusted WPA2 private IPv4 LAN, with both bridges on the same directly connected subnet.
 
 Before any physical USB connection:
 

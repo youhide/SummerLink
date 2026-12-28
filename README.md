@@ -14,6 +14,7 @@
 | I want to… | Guide |
 |---|---|
 | Build offline or review the engineering bench procedure | [Installation and first run](docs/getting-started.md) |
+| Run a scripted Linux reference opponent or review the future single-console smoke test | [Linux reference peer](docs/single-console-smoke.md) |
 | Run the offline validation without hardware | [Linux preflight](docs/readiness.md) |
 | Check USB host role and board power safety | [Hardware review](docs/hardware.md) |
 | Print the optional prototype enclosure | [Enclosure files](hardware/enclosure/README.md) — physical fit not verified |
@@ -38,6 +39,7 @@ Start with offline validation and the disabled firmware build. The read-only pro
 | Reliable application control and retry handling | Linux verified |
 | Descriptor-gated USB host adapter | Linux verified |
 | ESP32-S3 USB + authenticated LAN UDP firmware | Runtime setup, HMAC/replay gate and official ESP-IDF cross-build; hardware pending |
+| Linux reference opponent | Scripted local execution; two-process loopback convergence under loss, duplication and reordering |
 | Cooperating N64 game integration | Paced sampling, bounded SC64 service and both original demo cross-builds verified offline |
 | Community node directory | Local Rust authenticated leases on actual regional sockets, client discovery and measured UDP RTT |
 | Regional rooms and relay | Local Rust room creation and one-time invitations, authenticated admission, discovery and restricted SLN3 forwarding tested over UDP |
