@@ -373,9 +373,37 @@ bool sl_wifi_pump(sl_host *h,uint64_t now) {
     else if(r!=SL_WAIT)return false;
     if(!lan.game_started)return true;
 #if SL_STADIUM_PROFILE
+    /* Drain and retain the final cartridge-originated raw packet before
+       processing a phase marker queued by the same USB callback. */
+    if(!lan.semantic.phase){
+        r=sl_host_take_input(h,input,&n);
+        if(r==SL_OK){
+            size_t sealed;
+            sl_result remembered=sl_stadium_bridge_remember_menu(&lan.semantic,input,n);
+            if(remembered==SL_BAD)return false;
+            if(remembered==SL_OK){
+#if CONFIG_SUMMERLINK_ENABLE_STADIUM_RELAY
+                if(sl_remote_input(&lan.remote,now,input,n,wire,&sealed)!=SL_OK||!send_game_packet(now,wire,sealed))return false;
+#else
+                if(sl_auth_input(&lan.auth,now,input,n,wire,&sealed)!=SL_OK||!send_game_packet(now,wire,sealed))return false;
+#endif
+            }
+        }else if(r!=SL_WAIT)return false;
+    }
     r=sl_host_take_semantic(h,input,&n);
     if(r==SL_OK){
-        if(sl_stadium_bridge_local(&lan.semantic,input,n,now)!=SL_OK)return false;
+        bool entering=!lan.semantic.phase;
+        if(sl_stadium_bridge_local(&lan.semantic,input,n,now)!=SL_OK||
+           (entering&&sl_stadium_bridge_freeze_menu(&lan.semantic)!=SL_OK))return false;
+    }else if(r!=SL_WAIT)return false;
+    r=sl_stadium_bridge_menu_retry(&lan.semantic,now,input,&n);
+    if(r==SL_OK){
+        size_t sealed;
+#if CONFIG_SUMMERLINK_ENABLE_STADIUM_RELAY
+        if(sl_remote_input(&lan.remote,now,input,n,wire,&sealed)!=SL_OK||!send_game_packet(now,wire,sealed))return false;
+#else
+        if(sl_auth_input(&lan.auth,now,input,n,wire,&sealed)!=SL_OK||!send_game_packet(now,wire,sealed))return false;
+#endif
     }else if(r!=SL_WAIT)return false;
     uint8_t semantic_wire[SL_STADIUM_WIRE_MAX];
     r=sl_stadium_bridge_tick(&lan.semantic,semantic_auth(),now,semantic_wire,&n);
@@ -402,7 +430,7 @@ bool sl_wifi_pump(sl_host *h,uint64_t now) {
         }
         return true; /* no raw progress fallback after the cartridge phase marker */
     }
-#endif
+#else
     r=sl_host_take_input(h,input,&n);
     if(r==SL_OK) {
         size_t sealed;
@@ -412,6 +440,7 @@ bool sl_wifi_pump(sl_host *h,uint64_t now) {
         if(sl_auth_input(&lan.auth,now,input,n,wire,&sealed)!=SL_OK || !send_game_packet(now,wire,sealed))return false;
 #endif
     } else if(r!=SL_WAIT)return false;
+#endif
     r=sl_lan_next(&lan.router,now,100,input,&n);
     if(r==SL_OK) {
         r=sl_host_queue_app(h,input,n);

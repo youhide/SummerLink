@@ -1,6 +1,11 @@
 #include "stadium_bridge.h"
 #include "provision.h"
 enum { HEARTBEAT_BODY=60,HEARTBEAT_WIRE=92,ACTION_BODY=84,ACTION_WIRE=116,END_BODY=68,END_WIRE=100 };
+/* Pending-decision retry cadence: 40 current-action, 20 retained-ACK and
+ * 4 heartbeat packets/s. Fresh decisions can trigger immediate sends;
+ * the regional rate cap remains authoritative. Phase-tail traffic does
+ * not overlap active semantic decisions. */
+enum { ACTION_RETRY_MS=25, PREVIOUS_RETRY_MS=50, MENU_RETRY_MS=20 };
 static sl_result fail(sl_stadium_bridge *s){s->failed=true;return SL_BAD;}
 static bool observe(sl_stadium_bridge *s,uint64_t now){
     if(s->failed||now<s->last_time){(void)fail(s);return false;}
@@ -16,6 +21,34 @@ sl_result sl_stadium_bridge_init(sl_stadium_bridge *s,uint64_t session,unsigned 
 }
 static bool phase_agrees(const sl_stadium_bridge *s){
     return s->phase&&s->remote_phase&&s->frontier==s->remote_frontier;
+}
+sl_result sl_stadium_bridge_remember_menu(sl_stadium_bridge *s,const uint8_t *p,size_t n){
+    sl_input_packet packet;
+    if(s->failed||s->phase||s->menu_frozen||sl_decode_inputs(s->session,s->role,p,n,&packet)!=SL_OK)return fail(s);
+    uint32_t end=packet.first+packet.count;
+    if(s->menu_len){
+        sl_input_packet old;
+        if(sl_decode_inputs(s->session,s->role,s->menu_tail,s->menu_len,&old)!=SL_OK)return fail(s);
+        for(unsigned i=0;i<packet.count;i++){
+            uint32_t frame=packet.first+i;
+            if(frame<old.first||frame-old.first>=old.count)continue;
+            sl_input a=packet.input[i],b=old.input[frame-old.first];
+            if(a.buttons!=b.buttons||a.x!=b.x||a.y!=b.y)return fail(s);
+        }
+        if(end<s->menu_end||(end==s->menu_end&&packet.progress<old.progress))return SL_STALE;
+        if(packet.progress<old.progress)return fail(s);
+    }
+    memcpy(s->menu_tail,p,n);s->menu_len=n;s->menu_end=end;return SL_OK;
+}
+sl_result sl_stadium_bridge_freeze_menu(sl_stadium_bridge *s){
+    if(s->failed||!s->phase||s->menu_frozen||!s->menu_len||s->menu_end!=s->frontier)return fail(s);
+    s->menu_frozen=true;s->next_menu_retry=0;return SL_OK;
+}
+sl_result sl_stadium_bridge_menu_retry(sl_stadium_bridge *s,uint64_t now,uint8_t *p,size_t *n){
+    *n=0;
+    if(!observe(s,now)||sl_stadium_bridge_expired(s,now)||UINT64_MAX-now<MENU_RETRY_MS)return fail(s);
+    if(!s->menu_frozen||phase_agrees(s)||now<s->next_menu_retry)return SL_WAIT;
+    memcpy(p,s->menu_tail,s->menu_len);*n=s->menu_len;s->next_menu_retry=now+MENU_RETRY_MS;return SL_OK;
 }
 static bool actions_agree(const sl_stadium_bridge *s){
     return s->local_have&&s->remote_have&&s->local.decision==s->remote.decision&&
@@ -141,7 +174,7 @@ sl_result sl_stadium_bridge_tick(sl_stadium_bridge *s,const sl_auth *a,uint64_t 
     if(s->previous_have&&now>=s->next_previous){
         if(!base(s,a,p,ACTION_WIRE,"SAX1",&s->action_tx,24))return fail(s);
         p[5]=1;if(!sl_action_encode(p+56,&s->previous))return fail(s);
-        s->next_previous=now+100;return seal(s,a,p,ACTION_BODY,n);
+        s->next_previous=now+PREVIOUS_RETRY_MS;return seal(s,a,p,ACTION_BODY,n);
     }
     if(s->local_have&&now>=s->next_action){
         if(!base(s,a,p,ACTION_WIRE,"SAX1",&s->action_tx,24))return fail(s);
@@ -150,7 +183,7 @@ sl_result sl_stadium_bridge_tick(sl_stadium_bridge *s,const sl_auth *a,uint64_t 
         const sl_action *v=&s->local;
         p[5]=(uint8_t)s->remote_have;
         if(!sl_action_encode(p+56,v))return fail(s);
-        s->next_action=now+50;return seal(s,a,p,ACTION_BODY,n);
+        s->next_action=now+ACTION_RETRY_MS;return seal(s,a,p,ACTION_BODY,n);
     }
     return SL_WAIT;
 }

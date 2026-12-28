@@ -146,7 +146,7 @@ static bool frame(void *ctx,sl_kind k,uint8_t id,const uint8_t *p,size_t n) {
             sl_terminal_decode(p+4,n-4,&terminal)&&(terminal.type!=SL_TERMINAL_CONFIRM&&terminal.session==h->app.session&&terminal.role==h->local_player);
         if(!valid||start==h->semantic_started)return false;
         if(h->semantic_count>=2)return false; /* never overwrite a semantic choice */
-        if(start){h->semantic_started=true;h->input_pending=false;}
+        if(start)h->semantic_started=true; /* retain the final pre-phase outbound window */
         unsigned slot=(h->semantic_head+h->semantic_count)%2;
         memcpy(h->semantic_packet[slot],p+4,n-4);h->semantic_length[slot]=n-4;h->semantic_count++;
         return true;

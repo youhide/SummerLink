@@ -116,8 +116,48 @@ static void final_ack_overtake(void){
     assert(s[0].end_delivered&&s[1].end_delivered&&s[0].next==2&&s[1].next==2);
     puts("Terminal overtaking final ACK preserves exactly the last offered semantic decision without permitting a later one");
 }
+static void bounded_action_retry(void){
+    sl_auth a[2];both_auth(a);sl_stadium_bridge s[2];
+    uint8_t wire[SL_STADIUM_WIRE_MAX];size_t n;
+    for(unsigned i=0;i<2;i++){assert(sl_stadium_bridge_init(&s[i],42,i,1000)==SL_OK);phase(&s[i],i,8,1000);}
+    for(unsigned i=0;i<2;i++){
+        assert(sl_stadium_bridge_tick(&s[i],&a[i],1000,wire,&n)==SL_OK);
+        assert(sl_stadium_bridge_receive(&s[1-i],&a[1-i],wire,n,1000)==SL_OK);
+    }
+    for(unsigned i=0;i<2;i++){
+        sl_action action={42,99,1,(uint8_t)i,3,SL_ACTION_MOVE,(uint8_t)(i+1)};
+        assert(sl_action_encode(wire,&action));assert(sl_stadium_bridge_local(&s[i],wire,SL_ACTION_SIZE,1001)==SL_OK);
+        assert(sl_stadium_bridge_tick(&s[i],&a[i],1001,wire,&n)==SL_OK); /* omit first datagram */
+        assert(sl_stadium_bridge_tick(&s[i],&a[i],1025,wire,&n)==SL_WAIT);
+        assert(sl_stadium_bridge_tick(&s[i],&a[i],1026,wire,&n)==SL_OK&&!memcmp(wire,"SAX1",4));
+        assert(sl_stadium_bridge_delivery(&s[i],wire,&n)==SL_WAIT); /* no forged progress */
+    }
+    puts("Semantic lost datagram retry interval now 25ms, without synthetic input or delivery");
+}
+static void frozen_raw_frontier(void){
+    sl_auth a[2];both_auth(a);
+    sl_stadium_bridge s[2];for(unsigned i=0;i<2;i++)assert(sl_stadium_bridge_init(&s[i],42,i,1000)==SL_OK);
+    uint8_t tail[SL_UDP_MAX],wire[SL_STADIUM_WIRE_MAX];size_t n,m;
+    sl_input inputs[2]={{0x1234,1,-2},{0xabcd,-3,4}};
+    n=sl_encode_progress(tail,42,0,6,7,inputs,2);assert(n);
+    assert(sl_stadium_bridge_remember_menu(&s[0],tail,n)==SL_OK);
+    phase(&s[0],0,8,1010);
+    assert(sl_stadium_bridge_freeze_menu(&s[0])==SL_OK);
+    assert(sl_stadium_bridge_menu_retry(&s[0],1010,wire,&m)==SL_OK&&n==m&&!memcmp(tail,wire,n));
+    assert(sl_stadium_bridge_menu_retry(&s[0],1029,wire,&m)==SL_WAIT&&!m);
+    assert(sl_stadium_bridge_menu_retry(&s[0],1030,wire,&m)==SL_OK&&!memcmp(tail,wire,n));
+    phase(&s[1],1,8,1031);
+    assert(sl_stadium_bridge_tick(&s[1],&a[1],1031,wire,&m)==SL_OK);
+    assert(sl_stadium_bridge_receive(&s[0],&a[0],wire,m,1031)==SL_OK);
+    assert(sl_stadium_bridge_menu_retry(&s[0],1050,wire,&m)==SL_WAIT&&!m);
+    assert(sl_stadium_bridge_remember_menu(&s[0],tail,n)==SL_BAD);
+    sl_stadium_bridge bad;assert(sl_stadium_bridge_init(&bad,42,0,1000)==SL_OK);
+    assert(sl_stadium_bridge_remember_menu(&bad,tail,n)==SL_OK);phase(&bad,0,9,1010);
+    assert(sl_stadium_bridge_freeze_menu(&bad)==SL_BAD);
+    puts("Frozen final menu bytes retry at 20ms, stop only at authenticated matching frontier; new raw and wrong frontier rejected");
+}
 int main(void){
-    negative();final_ack_overtake();
+    negative();final_ack_overtake();frozen_raw_frontier();bounded_action_retry();
     sl_auth a[2];both_auth(a);
     sl_stadium_bridge s[2];for(unsigned i=0;i<2;i++)assert(sl_stadium_bridge_init(&s[i],42,i,1000)==SL_OK);
     uint64_t now=1000;phase(&s[0],0,1814,now);

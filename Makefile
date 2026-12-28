@@ -38,6 +38,8 @@ test:
 	$(BUILD)/stadium-bridge-test
 	$(CC) $(CFLAGS) -Isrc -Itests -Iadapters/pokemon-stadium adapters/pokemon-stadium/emulator_link.c src/stadium_bridge.c src/remote.c src/relay.c src/crypto_gcm_openssl.c src/summerlink.c src/session.c src/auth.c src/provision.c tests/crypto_openssl.c tests/stadium_action_link_test.c $(CRYPTO_LIBS) -o $(BUILD)/stadium-action-link-test
 	$(BUILD)/stadium-action-link-test
+	$(CC) $(CFLAGS) -DSL_PHASE_RACE_TEST -Isrc -Itests -Iadapters/pokemon-stadium adapters/pokemon-stadium/emulator_link.c src/stadium_bridge.c src/remote.c src/relay.c src/crypto_gcm_openssl.c src/summerlink.c src/session.c src/auth.c src/provision.c tests/crypto_openssl.c tests/stadium_phase_link_test.c $(CRYPTO_LIBS) -o $(BUILD)/stadium-phase-link-test
+	$(BUILD)/stadium-phase-link-test
 	$(CC) $(CFLAGS) -Isrc -Itests -Iadapters/pokemon-stadium adapters/pokemon-stadium/emulator_link.c src/stadium_bridge.c src/remote.c src/relay.c src/crypto_gcm_openssl.c src/summerlink.c src/session.c src/auth.c src/provision.c tests/crypto_openssl.c tests/stadium_terminal_test.c $(CRYPTO_LIBS) -o $(BUILD)/stadium-terminal-test
 	$(BUILD)/stadium-terminal-test
 	$(CC) $(CFLAGS) -Isrc src/provision.c tests/provision_test.c -o $(BUILD)/provision-test
@@ -80,6 +82,8 @@ sanitize:
 	$(BUILD)/stadium-action-sanitize
 	$(CC) $(CFLAGS) $(SANITIZE) -Isrc -Itests src/stadium_bridge.c src/auth.c src/provision.c src/summerlink.c tests/crypto_openssl.c tests/stadium_bridge_test.c $(CRYPTO_LIBS) -o $(BUILD)/stadium-bridge-sanitize
 	$(BUILD)/stadium-bridge-sanitize
+	$(CC) $(CFLAGS) $(SANITIZE) -DSL_PHASE_RACE_TEST -Isrc -Itests -Iadapters/pokemon-stadium adapters/pokemon-stadium/emulator_link.c src/stadium_bridge.c src/remote.c src/relay.c src/crypto_gcm_openssl.c src/summerlink.c src/session.c src/auth.c src/provision.c tests/crypto_openssl.c tests/stadium_phase_link_test.c $(CRYPTO_LIBS) -o $(BUILD)/stadium-phase-link-sanitize
+	$(BUILD)/stadium-phase-link-sanitize
 	$(CC) $(CFLAGS) $(SANITIZE) -Isrc src/provision.c tests/provision_test.c -o $(BUILD)/provision-sanitize
 	$(BUILD)/provision-sanitize
 	$(CC) $(CFLAGS) $(SANITIZE) -Isrc src/summerlink.c src/provision.c src/lan.c src/auth.c tests/crypto_openssl.c tests/auth_test.c $(CRYPTO_LIBS) -o $(BUILD)/auth-sanitize
@@ -108,4 +112,4 @@ test-crypto:
 	$(CC) $(CFLAGS) -DSL_TEST_MBEDTLS -Isrc -Itests -I$(MBEDTLS_INCLUDE) src/summerlink.c src/provision.c src/auth.c src/remote.c src/stadium_bridge.c src/crypto_gcm_openssl.c src/crypto_gcm_mbedtls.c src/crypto_mbedtls.c tests/crypto_openssl.c tests/stadium_remote_test.c $(MBEDTLS_LIB) $(CRYPTO_LIBS) -o $(BUILD)/stadium-remote-interop
 	$(BUILD)/stadium-remote-interop
 clean:
-	rm -f $(BUILD)/test $(BUILD)/sanitize $(BUILD)/session-test $(BUILD)/session-sanitize $(BUILD)/host-test $(BUILD)/host-sanitize $(BUILD)/game-test $(BUILD)/game-sanitize $(BUILD)/lan-test $(BUILD)/lan-sanitize $(BUILD)/cart-test $(BUILD)/cart-sanitize $(BUILD)/pacing-test $(BUILD)/pacing-sanitize $(BUILD)/provision-test $(BUILD)/provision-sanitize $(BUILD)/auth-test $(BUILD)/auth-sanitize $(BUILD)/auth-interop $(BUILD)/progress-test $(BUILD)/progress-sanitize $(BUILD)/relay-test $(BUILD)/relay-sanitize $(BUILD)/relay-interop $(BUILD)/usb-gate-test $(BUILD)/usb-gate-sanitize $(BUILD)/remote-test $(BUILD)/remote-sanitize $(BUILD)/remote-interop $(BUILD)/stadium-action-test $(BUILD)/stadium-action-sanitize $(BUILD)/stadium-action-link-test $(BUILD)/stadium-terminal-test $(BUILD)/stadium-bridge-test $(BUILD)/stadium-bridge-sanitize $(BUILD)/stadium-bridge-interop $(BUILD)/stadium-remote-test $(BUILD)/stadium-remote-sanitize $(BUILD)/stadium-remote-interop
+	rm -f $(BUILD)/test $(BUILD)/sanitize $(BUILD)/session-test $(BUILD)/session-sanitize $(BUILD)/host-test $(BUILD)/host-sanitize $(BUILD)/game-test $(BUILD)/game-sanitize $(BUILD)/lan-test $(BUILD)/lan-sanitize $(BUILD)/cart-test $(BUILD)/cart-sanitize $(BUILD)/pacing-test $(BUILD)/pacing-sanitize $(BUILD)/provision-test $(BUILD)/provision-sanitize $(BUILD)/auth-test $(BUILD)/auth-sanitize $(BUILD)/auth-interop $(BUILD)/progress-test $(BUILD)/progress-sanitize $(BUILD)/relay-test $(BUILD)/relay-sanitize $(BUILD)/relay-interop $(BUILD)/usb-gate-test $(BUILD)/usb-gate-sanitize $(BUILD)/remote-test $(BUILD)/remote-sanitize $(BUILD)/remote-interop $(BUILD)/stadium-action-test $(BUILD)/stadium-action-sanitize $(BUILD)/stadium-action-link-test $(BUILD)/stadium-phase-link-test $(BUILD)/stadium-phase-link-sanitize $(BUILD)/stadium-terminal-test $(BUILD)/stadium-bridge-test $(BUILD)/stadium-bridge-sanitize $(BUILD)/stadium-bridge-interop $(BUILD)/stadium-remote-test $(BUILD)/stadium-remote-sanitize $(BUILD)/stadium-remote-interop

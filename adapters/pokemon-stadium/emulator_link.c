@@ -83,6 +83,7 @@ static bool open_mode(sl_emulator_link *s,unsigned role,unsigned local_port,unsi
     sl_secure_clear(file,sizeof file);sl_secure_clear(nonce,sizeof nonce);
     if(!ok){sl_emulator_link_close(s);return false;}
     sl_lockstep_init(&s->lockstep,session);
+    if(sl_stadium_bridge_init(&s->bridge,session,role,now)!=SL_OK)goto fail;
     struct sockaddr_in a={.sin_family=AF_INET,.sin_port=htons((uint16_t)local_port),.sin_addr={htonl(INADDR_LOOPBACK)}};
     s->fd=socket(AF_INET,SOCK_DGRAM|SOCK_NONBLOCK|SOCK_CLOEXEC,0);
     if(s->fd<0||bind(s->fd,(struct sockaddr*)&a,sizeof a)<0)goto fail;
@@ -115,13 +116,16 @@ static bool emit(sl_emulator_link *s,const uint8_t *p,size_t n,bool data){
     return emit_at(s,p,n,data,time_ms());
 }
 static bool offer(sl_emulator_link *s,uint32_t frame,uint64_t now) {
-    if(s->encrypted_region&&now<s->next_region_input)return true;
     uint8_t body[SL_UDP_MAX],wire[SL_REMOTE_MAX];size_t len;
     unsigned n=frame<SL_WINDOW-1?frame+1:SL_WINDOW;
     uint32_t first=frame+1-n;sl_input ordered[SL_WINDOW];
     for(unsigned i=0;i<n;i++)ordered[i]=s->history[(first+i)%SL_WINDOW];
     size_t body_len=sl_encode_progress(body,s->lockstep.session,s->role,first,s->lockstep.next,ordered,n);
-    if(!body_len)return false;
+    if(!body_len||sl_stadium_bridge_remember_menu(&s->bridge,body,body_len)==SL_BAD)return false;
+#ifdef SL_PHASE_RACE_TEST
+    if(s->suppress_menu&&frame==s->suppress_menu_frame)return true;
+#endif
+    if(s->encrypted_region&&now<s->next_region_input)return true;
     sl_result r=s->encrypted_region?sl_remote_input(&s->remote,now,body,body_len,wire,&len):sl_auth_input(&s->auth,now,body,body_len,wire,&len);
     if(s->encrypted_region&&r==SL_OK)s->next_region_input=now+12;
     return r==SL_WAIT || (r==SL_OK&&emit_at(s,wire,len,true,now));
@@ -260,12 +264,12 @@ static bool pump(sl_emulator_link *s,uint32_t frame,uint64_t now,bool send_input
             if(s->remote.failed)return false;
             if(r!=SL_OK)continue;
             if(kind==SL_REMOTE_SEMANTIC){
-                if(s->bridge_active&&sl_stadium_bridge_receive(&s->bridge,active_auth(s),plain,len,now)==SL_BAD)return false;
+                if(sl_stadium_bridge_receive(&s->bridge,active_auth(s),plain,len,now)==SL_BAD)return false;
                 continue;
             }
             if(s->bridge_active)continue; /* no raw menu fallback */
         }else{
-            if(s->bridge_active&&n>=4&&(!memcmp(wire,"SLH1",4)||!memcmp(wire,"SAX1",4)||!memcmp(wire,"SLT2",4)||!memcmp(wire,"SLT1",4))){
+            if(n>=4&&(!memcmp(wire,"SLH1",4)||!memcmp(wire,"SLT2",4)||(s->bridge_active&&(!memcmp(wire,"SAX1",4)||!memcmp(wire,"SLT1",4))))){
                 if(sl_stadium_bridge_receive(&s->bridge,&s->auth,wire,(size_t)n,now)==SL_BAD)return false;
                 continue;
             }
@@ -280,7 +284,7 @@ static bool pump(sl_emulator_link *s,uint32_t frame,uint64_t now,bool send_input
     return true;
 }
 bool sl_emulator_link_exchange(sl_emulator_link *s,uint32_t local,uint32_t pair[2]) {
-    if(s->fd<0 || s->lockstep.failed)return false;
+    if(s->fd<0 || s->lockstep.failed||s->bridge_active)return false;
     uint32_t frame=s->lockstep.next;
     sl_input input={(uint16_t)(local>>16),(int8_t)(local>>8),(int8_t)local};
     if(sl_put(&s->lockstep,s->role,frame,input)!=SL_OK)return false;
@@ -321,22 +325,35 @@ bool sl_emulator_link_exchange(sl_emulator_link *s,uint32_t local,uint32_t pair[
 bool sl_emulator_link_bridge_phase(sl_emulator_link *s,const uint8_t *p,size_t n){
     uint64_t now=time_ms();
     if(s->bridge_active||now==UINT64_MAX||!active_auth(s)->established||
-       sl_stadium_bridge_init(&s->bridge,active_auth(s)->session,s->role,now)!=SL_OK||
-       sl_stadium_bridge_local(&s->bridge,p,n,now)!=SL_OK)return false;
+       sl_stadium_bridge_local(&s->bridge,p,n,now)!=SL_OK||
+       sl_stadium_bridge_freeze_menu(&s->bridge)!=SL_OK)return false;
     s->bridge_active=true;return true;
 }
 bool sl_emulator_link_bridge_idle(sl_emulator_link *s){
     if(!s->bridge_active)return true;
     uint64_t now=time_ms();uint8_t wire[SL_STADIUM_WIRE_MAX];size_t n;
     if(now==UINT64_MAX||!pump(s,s->lockstep.next,now,false))return false;
-    sl_result r=sl_stadium_bridge_tick(&s->bridge,active_auth(s),now,wire,&n);
+    /* Finish the old authenticated raw frontier, without advancing it. */
+    uint8_t tail[SL_UDP_MAX],sealed[SL_REMOTE_MAX];size_t tail_len,sealed_len;
+    sl_result r=sl_stadium_bridge_menu_retry(&s->bridge,now,tail,&tail_len);
+    if(r==SL_OK){
+        r=s->encrypted_region?sl_remote_input(&s->remote,now,tail,tail_len,sealed,&sealed_len):
+          sl_auth_input(&s->auth,now,tail,tail_len,sealed,&sealed_len);
+        if(r!=SL_OK)return false;
+        s->menu_retries++;
+#ifdef SL_PHASE_RACE_TEST
+        if(s->suppress_tail_count)s->suppress_tail_count--;
+        else
+#endif
+        if(!emit_at(s,sealed,sealed_len,true,now))return false;
+    }else if(r!=SL_WAIT)return false;
+    r=sl_stadium_bridge_tick(&s->bridge,active_auth(s),now,wire,&n);
     if(r==SL_WAIT)return true;
     if(r!=SL_OK)return false;
     if(!memcmp(wire,"SAX1",4)){if(++s->action_sent%5==0){s->action_dropped++;return true;}}
     if(!memcmp(wire,"SLT2",4)){if(++s->terminal_sent%3==0){s->terminal_dropped++;return true;}}
     if(s->encrypted_region){
-        uint8_t sealed[SL_REMOTE_MAX];size_t len;
-        return sl_remote_stadium_semantic(&s->remote,now,wire,n,sealed,&len)==SL_OK&&emit_at(s,sealed,len,false,now);
+        return sl_remote_stadium_semantic(&s->remote,now,wire,n,sealed,&sealed_len)==SL_OK&&emit_at(s,sealed,sealed_len,false,now);
     }
     return emit_at(s,wire,n,false,now);
 }

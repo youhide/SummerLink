@@ -32,6 +32,36 @@ for the already-offered final action: that decision may still complete,
 but any new action beyond the terminal frontier is refused. This fixes a
 real asynchronous regional-routing race.
 
+### Closing the menu frontier without dropping its last input
+
+A peer can finish its last raw menu poll before the other peer has received
+that exact input window. The phase marker must therefore not erase the final
+outbound window. Both the Linux fixture and firmware retain one validated,
+immutable local menu window and, after local phase entry, retry only those
+exact bytes every 20 ms using fresh authenticated envelopes. A signed
+peer phase with the same consumed frontier stops the retry. No new raw
+input is accepted or delivered to a cartridge after its local phase marker;
+no missing input is synthesized. A wrong phase frontier, conflicting input
+or expired peer still stops the session. This is a one-way closing barrier,
+not a return to raw controller netplay.
+
+The deterministic failure regression suppresses every final raw transmission
+from the faster peer, then deliberately omits the first three frozen-window
+retries. Before this fix, the lagging peer timed out after about five seconds.
+Afterward both direct and actual encrypted regional loopback process tests
+recover with either role faster, consume exactly the eight offered raw pairs,
+and complete a mutually authenticated semantic decision. The slow peer's
+final poll recovered in roughly 62 ms in the measured test (not Internet or
+physical-cartridge latency). The retained tail stops after phase confirmation.
+
+Current action retries are 25 ms rather than 50 ms, retained ACK retries
+50 ms rather than 100 ms. The pending-decision retry schedule uses 40 current-action, 20 retained-ACK
+and four heartbeat packets per second, plus low-rate control. Fresh
+decisions can trigger immediate sends; the existing hard 120-packet/s
+regional role cap remains authoritative.
+Frozen menu traffic is exclusive with active semantic decisions. Quicker
+retransmission does not predict choices or bypass state agreement.
+
 The bridge uses a bounded current decision and a retained prior
 acknowledgement, never an unbounded queue. The cartridge host retains at
 most two semantic messages to support actual FTDI packet coalescing. A
@@ -47,7 +77,7 @@ key enters the cartridge.
 The exact same portable `src/stadium_bridge.c` implementation is used by
 the Linux native emulator fixture and the ESP-IDF profile. Its portable
 regression completes 32 role-owned decisions, an explicit forced
-replacement, a 30-second human-choice pause, 139 deliberately omitted
+replacement, a 30-second human-choice pause and deliberately omitted
 datagrams and mutual terminal confirmation; signed conflicting phase,
 pre-state and outcome tests verify no delivery. The same test passed
 with OpenSSL on one peer and the official IDF Mbed TLS 3.6.3 source
@@ -64,9 +94,9 @@ The local UART parser explicitly requires the literal `STADIUM` transport
 selection; it does not accept `DIRECT`, `RELAY` or `RELAY_ENCRYPTED` in
 this profile. Local START and every electrical gate remain mandatory.
 No initial credentials are embedded in firmware. The official pinned
-ESP-IDF v5.4.2/Xtensa 14.2 source build produced an 847,888-byte firmware
-image (19% application partition free) and linked both semantic bridge
-and host mailbox symbols; the five pre-existing firmware profiles were previously
+ESP-IDF v5.4.2/Xtensa 14.2 source build after the phase-tail fix produced an 848,576-byte firmware
+image (19% application partition free) and linked the semantic bridge,
+frozen menu retransmission helpers and host mailbox symbols; the five pre-existing firmware profiles were previously
 rebuilt successfully with the Stadium feature excluded. The ordinary
 encrypted profile was rebuilt again after adding the distinct regional
 Stadium mode; it still excludes the semantic bridge. No binary is

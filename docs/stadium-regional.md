@@ -42,7 +42,7 @@ defines the source-build function; select `build_profile stadium-relay`.
 This enables USB_PROBE, LAN, RELAY, ENCRYPTED_RELAY and STADIUM_RELAY,
 uses an 8 KiB main-task stack and does not enable the direct Stadium
 profile. The UART parser requires the exact selection `STADIUM_RELAY`. The final
-official source build produced **854,096 bytes** with 19% app partition
+official source build produced **854,784 bytes** with 18% app partition
 free and linked the typed Stadium AEAD, encrypted-private relay and
 semantic bridge symbols. The separate direct and ordinary encrypted
 profiles were rebuilt and exclude the regional Stadium codec.
@@ -99,6 +99,26 @@ operation require reviewed regional identity, invitation/key distribution,
 NAT/abuse policy, independent security review and actual physical tests.
 
 ## Verified evidence
+
+A native one-rental acceptance additionally suppressed every outbound raw
+window at the actual final controller poll 1,813, then omitted the first
+three frozen-tail retries. Both original game processes completed normally
+with 1,814 confirmed menu polls, four decisions, eight original commits,
+1,819 native application acknowledgements per role, 0/126 final HP and
+winner 2. Their semantic digest `4e2d00849b99c4f5` and authoritative clock
+digest `87cf1b4a3c171d4d` matched. The fast peer made eight frozen-window
+retry attempts; the other made none. This is a local emulator/virtual
+SC64 acceptance, not a physical benchmark.
+
+The regional final-menu race regression exercises the real Rust relay and
+portable native fixture from separate processes in both pacing directions.
+With the final raw window suppressed and three subsequent retries omitted,
+its slower peer completed the last raw poll in roughly 62 ms rather than
+hitting the prior five-second timeout. The fast peer retained at most one
+immutable window, sent fresh encrypted retries, then stopped once the
+matching authenticated phase arrived. Afterward both agreed on the same
+semantic choice without accepting a new raw input. See the
+[phase barrier and retry budget](stadium-bridge.md#closing-the-menu-frontier-without-dropping-its-last-input).
 
 Four independent real encrypted loopback regional sessions each completed
 32 semantic decisions and mutual terminal confirmation despite deliberate

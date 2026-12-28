@@ -8,7 +8,7 @@
 /* Linux loopback-only emulator fixture, not a production cartridge bridge. */
 typedef struct {
     int fd;
-    unsigned role, attempted, dropped, received, exchanged;
+    unsigned role, attempted, dropped, received, exchanged, menu_retries;
     sl_auth auth;
     sl_remote remote;
     sl_relay relay;
@@ -27,6 +27,9 @@ typedef struct {
     unsigned action_sent,action_dropped;
     sl_stadium_bridge bridge;
     bool bridge_active;
+#ifdef SL_PHASE_RACE_TEST
+    bool suppress_menu;uint32_t suppress_menu_frame;unsigned suppress_tail_count;
+#endif
     bool action_active,action_have,action_ack,action_failed,action_future_have;
 } sl_emulator_link;
 bool sl_emulator_link_open(sl_emulator_link *, unsigned role, unsigned local_port,

@@ -180,12 +180,20 @@ static void host(void) {
     assert(sl_host_take_input(&h,forwarded,&forwarded_len)==SL_OK &&
            forwarded_len==initial_len && !memcmp(forwarded,initial,initial_len));
     assert(sl_host_enable_semantic(&h)==SL_OK);
+    /* Final raw window and phase can arrive before the same owner pump. */
+    initial_len=sl_encode_progress(initial,46,0,97,99,initial_inputs,3);
+    game_packet[7]=(uint8_t)(4+initial_len);game_packet[11]=(uint8_t)initial_len;
+    memcpy(game_packet+12,initial,initial_len);input(&h,now,game_packet,12+initial_len);
+    assert(h.input_pending);
     sl_phase phase={46,100,0};uint8_t event[SL_ACTION_SIZE];
     assert(sl_phase_encode(event,&phase)==SL_PHASE_SIZE);
     uint8_t semantic[12+SL_ACTION_SIZE]={'P','K','T','U',0,0,0,4+SL_ACTION_SIZE,2,0,0,SL_ACTION_SIZE};
     memcpy(semantic+12,event,SL_ACTION_SIZE);
     input(&h,now,semantic,sizeof semantic);
-    assert(h.semantic_started&&sl_host_take_semantic(&h,forwarded,&forwarded_len)==SL_OK&&
+    assert(h.semantic_started&&sl_host_take_input(&h,forwarded,&forwarded_len)==SL_OK&&
+           forwarded_len==initial_len&&!memcmp(forwarded,initial,initial_len));
+    assert(sl_host_take_input(&h,forwarded,&forwarded_len)==SL_WAIT);
+    assert(sl_host_take_semantic(&h,forwarded,&forwarded_len)==SL_OK&&
            forwarded_len==SL_PHASE_SIZE&&!memcmp(forwarded,event,SL_PHASE_SIZE));
     sl_action action={46,123,1,0,3,SL_ACTION_MOVE,2};
     assert(sl_action_encode(event,&action)==SL_ACTION_SIZE);
