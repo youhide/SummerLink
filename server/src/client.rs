@@ -3,15 +3,16 @@
 use crate::{
     discovery::local_endpoint,
     hex,
-    region::{inner_valid, Replay, MAX_PACKET},
+    region::{inner_valid_for, Replay, RoomMode, ENCRYPTED_INNER_MAX, MAX_PACKET},
     sign, token, unhex, verify,
 };
 use std::net::SocketAddr;
 const RETRY_MS: u64 = 250;
 const ADMISSION_MS: u64 = 15_000;
-pub const MAX_INNER: usize = 142;
+pub const MAX_INNER: usize = ENCRYPTED_INNER_MAX;
 
 pub struct Credential {
+    mode: RoomMode,
     room: String,
     session: u64,
     endpoint: SocketAddr,
@@ -28,9 +29,14 @@ impl Credential {
             .unwrap_or(input)
             .split(' ')
             .collect();
-        if f.len() != 7 || f[0] != "SLB1" || f[1] != "credentials" || !token(f[2], 16) {
+        if f.len() != 7 || f[1] != "credentials" || !token(f[2], 16) {
             return None;
         }
+        let mode = match f[0] {
+            "SLB1" => RoomMode::Lan,
+            "SLB2" => RoomMode::Encrypted,
+            _ => return None,
+        };
         let session = u64::from_be_bytes(unhex(f[3])?);
         let endpoint = f[4].parse().ok()?;
         let role = match f[5] {
@@ -43,6 +49,7 @@ impl Credential {
             return None;
         }
         Some(Self {
+            mode,
             room: f[2].into(),
             session,
             endpoint,
@@ -52,6 +59,9 @@ impl Credential {
     }
     pub fn endpoint(&self) -> SocketAddr {
         self.endpoint
+    }
+    pub fn encrypted(&self) -> bool {
+        self.mode == RoomMode::Encrypted
     }
 }
 enum Phase {
@@ -131,13 +141,24 @@ impl RelayClient {
         }
         self.next_retry = now.saturating_add(RETRY_MS);
         let c = &self.credential;
+        let protocol = c.mode.wire();
         let body = match self.phase {
-            Phase::Hello => format!("SLR1 hello {} {} {}", c.room, c.role, hex(&self.client)),
-            Phase::Proof => format!("SLR1 proof {} {} {}", c.room, c.role, hex(&self.challenge)),
+            Phase::Hello => format!(
+                "{protocol} hello {} {} {}",
+                c.room,
+                c.role,
+                hex(&self.client)
+            ),
+            Phase::Proof => format!(
+                "{protocol} proof {} {} {}",
+                c.room,
+                c.role,
+                hex(&self.challenge)
+            ),
             Phase::Peer => {
                 self.query = self.sequence()?;
                 format!(
-                    "SLR1 peer {} {} {} {:016x}",
+                    "{protocol} peer {} {} {} {:016x}",
                     self.credential.room,
                     self.credential.role,
                     hex(&self.challenge),
@@ -158,7 +179,7 @@ impl RelayClient {
         let c = &self.credential;
         let body = verify(std::str::from_utf8(packet).ok()?, &c.key)?;
         let f: Vec<_> = body.split(' ').collect();
-        if f.first() != Some(&"SLR1") || f.get(2) != Some(&c.room.as_str()) {
+        if f.first() != Some(&c.mode.wire()) || f.get(2) != Some(&c.room.as_str()) {
             return None;
         }
         let own_role = if c.role == 0 { "0" } else { "1" };
@@ -211,7 +232,9 @@ impl RelayClient {
                     && unhex::<16>(f[4]) == Some(self.challenge) =>
             {
                 let seq = u64::from_be_bytes(unhex(f[5])?);
-                if !inner_valid(f[6], c.session, 1 - c.role) || !self.received.accept(seq) {
+                if !inner_valid_for(c.mode, f[6], c.session, 1 - c.role)
+                    || !self.received.accept(seq)
+                {
                     return None;
                 }
                 let bytes = (0..f[6].len())
@@ -230,14 +253,20 @@ impl RelayClient {
             return None;
         }
         let payload = hex(inner);
-        if !inner_valid(&payload, self.credential.session, self.credential.role) {
+        if !inner_valid_for(
+            self.credential.mode,
+            &payload,
+            self.credential.session,
+            self.credential.role,
+        ) {
             return None;
         }
         let seq = self.sequence()?;
         let c = &self.credential;
+        let protocol = c.mode.wire();
         Some(sign(
             &format!(
-                "SLR1 data {} {} {} {seq:016x} {payload}",
+                "{protocol} data {} {} {} {seq:016x} {payload}",
                 c.room,
                 c.role,
                 hex(&self.challenge)

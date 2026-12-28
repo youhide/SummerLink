@@ -73,9 +73,13 @@ fn region(
     mut registration: Option<Registration>,
     broker_path: Option<&Path>,
     mut private_watch: Option<interface::InterfaceWatch>,
+    encrypted_only: bool,
 ) -> io::Result<()> {
     use summerlink_directory::region::{Region, MAX_PACKET};
-    if private_watch.is_some() && registration.is_some() {
+    if (private_watch.is_some() && registration.is_some())
+        || (encrypted_only
+            && (private_watch.is_some() || registration.is_some() || broker_path.is_some()))
+    {
         return Err(invalid());
     }
     let mut region = match private_watch.as_ref() {
@@ -85,17 +89,28 @@ fn region(
     let contents = private_file(path)?;
     for line in contents.lines() {
         let f: Vec<_> = line.split(' ').collect();
-        if f.len() != 4
-            || !region.provision(
-                0,
-                f[0],
-                u64::from_be_bytes(unhex::<8>(f[1]).ok_or_else(invalid)?),
-                [
-                    unhex(f[2]).ok_or_else(invalid)?,
-                    unhex(f[3]).ok_or_else(invalid)?,
-                ],
-            )
-        {
+        let fields = if encrypted_only {
+            if f.len() != 5 || f[0] != "encrypted" {
+                return Err(invalid());
+            }
+            &f[1..]
+        } else {
+            if f.len() != 4 {
+                return Err(invalid());
+            }
+            &f[..]
+        };
+        let session = u64::from_be_bytes(unhex::<8>(fields[1]).ok_or_else(invalid)?);
+        let keys = [
+            unhex(fields[2]).ok_or_else(invalid)?,
+            unhex(fields[3]).ok_or_else(invalid)?,
+        ];
+        let added = if encrypted_only {
+            region.provision_encrypted(0, fields[0], session, keys)
+        } else {
+            region.provision(0, fields[0], session, keys)
+        };
+        if !added {
             return Err(invalid());
         }
     }
@@ -144,7 +159,7 @@ fn region(
             }
             continue;
         }
-        if private_watch.is_none() {
+        if private_watch.is_none() && !encrypted_only {
             if let Some(reply) = discovery::pong(src, &buf[..n]) {
                 let _ = socket.send_to(&reply, src);
                 continue;
@@ -155,11 +170,15 @@ fn region(
         }
     }
 }
-fn relay_peer(path: &str, local: SocketAddr, game: SocketAddr) -> io::Result<()> {
+fn relay_peer(path: &str, local: SocketAddr, game: SocketAddr, encrypted: bool) -> io::Result<()> {
     use summerlink_directory::client::{Credential, RelayClient, MAX_INNER};
     use summerlink_directory::region::MAX_PACKET;
     let credential = Credential::parse(&private_file(path)?).ok_or_else(invalid)?;
-    if local == game || local == credential.endpoint() || game == credential.endpoint() {
+    if credential.encrypted() != encrypted
+        || local == game
+        || local == credential.endpoint()
+        || game == credential.endpoint()
+    {
         return Err(invalid());
     }
     let regional = UdpSocket::bind("127.0.0.1:0")?;
@@ -300,7 +319,12 @@ fn list(remote: SocketAddr) -> io::Result<()> {
 fn main() -> io::Result<()> {
     let args: Vec<_> = std::env::args().collect();
     match args.get(1).map(String::as_str) {
-        Some("region") if args.len() == 4 => region(addr(&args[2])?, &args[3], None, None, None),
+        Some("region") if args.len() == 4 => {
+            region(addr(&args[2])?, &args[3], None, None, None, false)
+        }
+        Some("region-encrypted") if args.len() == 4 => {
+            region(addr(&args[2])?, &args[3], None, None, None, true)
+        }
         Some("region") if args.len() == 7 => region(
             addr(&args[2])?,
             &args[3],
@@ -311,6 +335,7 @@ fn main() -> io::Result<()> {
             )?),
             None,
             None,
+            false,
         ),
         Some("region-local") if args.len() == 5 => region(
             addr(&args[2])?,
@@ -318,6 +343,7 @@ fn main() -> io::Result<()> {
             None,
             Some(Path::new(&args[4])),
             None,
+            false,
         ),
         Some("region-local") if args.len() == 8 => region(
             addr(&args[2])?,
@@ -329,6 +355,7 @@ fn main() -> io::Result<()> {
             )?),
             Some(Path::new(&args[4])),
             None,
+            false,
         ),
         Some("region-lan") if args.len() == 5 || args.len() == 6 => {
             let bind = args[2].parse().map_err(|_| invalid())?;
@@ -339,6 +366,7 @@ fn main() -> io::Result<()> {
                 None,
                 args.get(5).map(Path::new),
                 Some(watch),
+                false,
             )
         }
         Some("create-room") if args.len() == 5 => local_ipc::create(
@@ -362,7 +390,10 @@ fn main() -> io::Result<()> {
             [Path::new(&args[5]), Path::new(&args[6])],
         ),
         Some("relay-peer") if args.len() == 5 => {
-            relay_peer(&args[2], addr(&args[3])?, addr(&args[4])?)
+            relay_peer(&args[2], addr(&args[3])?, addr(&args[4])?, false)
+        }
+        Some("relay-peer-encrypted") if args.len() == 5 => {
+            relay_peer(&args[2], addr(&args[3])?, addr(&args[4])?, true)
         }
         Some("catalog") if args.len() == 4 => catalog(addr(&args[2])?, &args[3]),
         Some("select") if args.len() == 3 => select(addr(&args[2])?),
@@ -373,7 +404,7 @@ fn main() -> io::Result<()> {
         }
         Some("list") if args.len() == 3 => list(addr(&args[2])?),
         _ => {
-            eprintln!("usage: summerlink-directory catalog LOOPBACK:PORT PRIVATE_CONFIG | region LOOPBACK:PORT PRIVATE_ROOMS [CATALOG:PORT ID PRIVATE_KEY] | region-local LOOPBACK:PORT PRIVATE_ROOMS BROKER_DIRECTORY [CATALOG:PORT ID PRIVATE_KEY] | region-lan PRIVATE_IP:PORT INTERFACE PRIVATE_ROOMS [BROKER_DIRECTORY] | create-room BROKER_DIRECTORY ROLE_FILE INVITE_FILE | join-room BROKER_DIRECTORY INVITE_FILE ROLE_FILE | provision-pair ROLE_A ROLE_B WIFI_0 WIFI_1 UART_0 UART_1 | provision-direct-pair SESSION LOCAL_0 LOCAL_1 UART_0 UART_1 | relay-peer ROLE_FILE LOCAL:PORT GAME:PORT | list LOOPBACK:PORT | select LOOPBACK:PORT | probe LOOPBACK:PORT");
+            eprintln!("usage: summerlink-directory catalog LOOPBACK:PORT PRIVATE_CONFIG | region LOOPBACK:PORT PRIVATE_ROOMS [CATALOG:PORT ID PRIVATE_KEY] | region-encrypted LOOPBACK:PORT PRIVATE_ROOMS | region-local LOOPBACK:PORT PRIVATE_ROOMS BROKER_DIRECTORY [CATALOG:PORT ID PRIVATE_KEY] | region-lan PRIVATE_IP:PORT INTERFACE PRIVATE_ROOMS [BROKER_DIRECTORY] | create-room BROKER_DIRECTORY ROLE_FILE INVITE_FILE | join-room BROKER_DIRECTORY INVITE_FILE ROLE_FILE | provision-pair ROLE_A ROLE_B WIFI_0 WIFI_1 UART_0 UART_1 | provision-direct-pair SESSION LOCAL_0 LOCAL_1 UART_0 UART_1 | relay-peer ROLE_FILE LOCAL:PORT GAME:PORT | relay-peer-encrypted ROLE_FILE LOCAL:PORT GAME:PORT | list LOOPBACK:PORT | select LOOPBACK:PORT | probe LOOPBACK:PORT");
             Err(invalid())
         }
     }

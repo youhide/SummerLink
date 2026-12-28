@@ -9,6 +9,20 @@ pub const CHALLENGE_MS: u64 = 5_000;
 pub const RATE_PER_SECOND: u16 = 120;
 const INNER_MIN: usize = 88;
 const INNER_MAX: usize = 142;
+pub const ENCRYPTED_INNER_MAX: usize = 182;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RoomMode {
+    Lan,
+    Encrypted,
+}
+impl RoomMode {
+    pub(crate) fn wire(self) -> &'static str {
+        match self {
+            Self::Lan => "SLR1",
+            Self::Encrypted => "SLR2",
+        }
+    }
+}
 type Key = [u8; 32];
 
 #[derive(Default)]
@@ -89,6 +103,7 @@ impl Slot {
     }
 }
 struct Room {
+    mode: RoomMode,
     session: u64,
     expires: u64,
     slots: [Slot; 2],
@@ -141,6 +156,39 @@ pub(crate) fn inner_valid(s: &str, session: u64, role: usize) -> bool {
         _ => false,
     }
 }
+/// The encrypted room can carry only clear handshake controls or sealed
+/// SLE1 records. The relay checks framing, never the end-to-end game tag.
+pub(crate) fn inner_valid_for(mode: RoomMode, s: &str, session: u64, role: usize) -> bool {
+    if mode == RoomMode::Lan {
+        return inner_valid(s, session, role);
+    }
+    if s.len() == INNER_MIN * 2 && inner_valid(s, session, role) {
+        return &s[8..10] == "01" || &s[8..10] == "02";
+    }
+    if s.len() < (24 + 114 + 16) * 2
+        || s.len() > ENCRYPTED_INNER_MAX * 2
+        || s.len() % 2 != 0
+        || !s
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    {
+        return false;
+    }
+    let Some(h) = unhex::<24>(&s[..48]) else {
+        return false;
+    };
+    let n = u16::from_be_bytes([h[6], h[7]]) as usize;
+    let seq = u64::from_be_bytes(h[16..24].try_into().expect("fixed header"));
+    &h[..4] == b"SLE1"
+        && h[4] as usize == role
+        && h[5] == 0
+        && h[8..16] == session.to_be_bytes()
+        && (114..=INNER_MAX).contains(&n)
+        && (n - 114) % 4 == 0
+        && s.len() == (24 + n + 16) * 2
+        && seq > 0
+        && seq <= 1 << 24
+}
 impl Region {
     pub fn private_lan(subnet: crate::private_lan::PrivateSubnet) -> Self {
         Self {
@@ -158,6 +206,29 @@ impl Region {
         self.rooms.retain(|_, room| now < room.expires);
     }
     pub fn provision(&mut self, now: u64, id: &str, session: u64, keys: [Key; 2]) -> bool {
+        self.provision_mode(now, id, session, keys, RoomMode::Lan)
+    }
+    /// Experimental encrypted rooms remain loopback only, not private LAN or broker.
+    pub fn provision_encrypted(
+        &mut self,
+        now: u64,
+        id: &str,
+        session: u64,
+        keys: [Key; 2],
+    ) -> bool {
+        if self.private.is_some() {
+            return false;
+        }
+        self.provision_mode(now, id, session, keys, RoomMode::Encrypted)
+    }
+    fn provision_mode(
+        &mut self,
+        now: u64,
+        id: &str,
+        session: u64,
+        keys: [Key; 2],
+        mode: RoomMode,
+    ) -> bool {
         self.prune(now);
         if self.rooms.len() >= MAX_ROOMS
             || !token(id, 16)
@@ -178,6 +249,7 @@ impl Region {
         self.rooms.insert(
             id.into(),
             Room {
+                mode,
                 session,
                 expires,
                 slots: keys.map(Slot::new),
@@ -209,9 +281,7 @@ impl Region {
         }
         let packet = std::str::from_utf8(bytes).ok()?;
         let mut f = packet.split(' ');
-        if f.next()? != "SLR1" {
-            return None;
-        }
+        let protocol = f.next()?;
         let kind = f.next()?;
         let id = f.next()?;
         let role = match f.next()? {
@@ -220,7 +290,7 @@ impl Region {
             _ => return None,
         };
         let room = self.rooms.get_mut(id)?;
-        if now >= room.expires {
+        if protocol != room.mode.wire() || now >= room.expires {
             return None;
         }
         let (slot, other) = if role == 0 {
@@ -259,7 +329,7 @@ impl Region {
                         return None;
                     }
                     return response(&format!(
-                        "SLR1 challenge {id} {role} {} {}",
+                        "{protocol} challenge {id} {role} {} {}",
                         hex(&nonce),
                         hex(&p.nonce)
                     ));
@@ -275,7 +345,7 @@ impl Region {
                     deadline: now.checked_add(CHALLENGE_MS)?,
                 });
                 response(&format!(
-                    "SLR1 challenge {id} {role} {} {}",
+                    "{protocol} challenge {id} {role} {} {}",
                     hex(&nonce),
                     hex(&challenge)
                 ))
@@ -300,7 +370,7 @@ impl Region {
                 if slot.bound.as_ref()?.nonce != nonce {
                     return None;
                 }
-                response(&format!("SLR1 ack {id} {role} {}", hex(&nonce)))
+                response(&format!("{protocol} ack {id} {role} {}", hex(&nonce)))
             }
             "peer" if fields.len() == 6 => {
                 let bound = slot.bound.as_mut()?;
@@ -310,7 +380,7 @@ impl Region {
                     return None;
                 }
                 response(&format!(
-                    "SLR1 peer-at {id} {role} {} {} {}",
+                    "{protocol} peer-at {id} {role} {} {} {}",
                     hex(&nonce),
                     fields[5],
                     peer.src
@@ -321,7 +391,7 @@ impl Region {
                 let peer = other.bound.as_ref()?;
                 let s = seq(fields[5])?;
                 if bound.nonce != nonce
-                    || !inner_valid(fields[6], room.session, role)
+                    || !inner_valid_for(room.mode, fields[6], room.session, role)
                     || !bound.replay.accept(s)
                 {
                     return None;
@@ -330,7 +400,7 @@ impl Region {
                     destination: peer.src,
                     packet: sign(
                         &format!(
-                            "SLR1 from {id} {role} {} {} {}",
+                            "{protocol} from {id} {role} {} {} {}",
                             hex(&peer.nonce),
                             fields[5],
                             fields[6]

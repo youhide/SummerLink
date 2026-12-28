@@ -37,7 +37,7 @@ The portable command performs thirteen C suites in both normal and ASan/UBSan co
 | Area | Offline evidence |
 |---|---|
 | Cartridge/USB transport | Strict descriptors, DTR/DSR reset, bounded 20-second startup gate, terminal probe-only completion, asynchronous ownership and partial-transfer/disconnect/timeout tests |
-| Encrypted remote codec | Isolated SLE1 AES-GCM/HKDF; 1,024 encrypted loopback UDP deliveries, replay/tamper and OpenSSL/Mbed TLS interop; no firmware or relay integration |
+| Encrypted remote codec | Isolated SLE1 AES-GCM/HKDF; 1,024 encrypted loopback UDP deliveries, replay/tamper and OpenSSL/Mbed TLS interop; explicit loopback SLR2 relay integration; no firmware or external listener |
 | Linux reference opponent | Two actual Linux peers with direct UDP and a loopback fault proxy; identical confirmed-input digest and positions at tick 120, including sanitized execution |
 | Cooperative N64 service | Bounded PI word and command state machine, ACK priority, immutable in-flight output, pacing and fault tests |
 | LAN multiplayer | Real local UDP, auth/replay rejection, reordering, one-way outage recovery, cumulative progress and capture retention |
@@ -67,6 +67,6 @@ Use the staged [installation and first-run guide](getting-started.md) only after
 
 ## Remaining product scope
 
-The [encrypted remote datagram foundation](remote-encryption.md) is offline-tested, but public Internet operation remains blocked by network policy, provisioning, integration and independent security review.
+The [encrypted remote datagram foundation](remote-encryption.md) and [encrypted local rooms](../server/encrypted-room.md) are offline-tested, but public Internet operation remains blocked by network policy, provisioning, integration and independent security review.
 
 Universal retail-game integration, game/build negotiation, physical performance, reviewed encrypted Internet transport, matchmaking, RetroAchievements and cloud saves are not complete. Do not present those as available features. No separate cloud or paid infrastructure is required for the local validation path.

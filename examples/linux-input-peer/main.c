@@ -6,6 +6,8 @@
 #include "lan.h"
 #include "pacing.h"
 #include "provision.h"
+#include "remote.h"
+#include "crypto_gcm_openssl.h"
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -137,11 +139,12 @@ static bool deliver(sl_game *game,sl_app_sender *app,sl_lan *lan,uint64_t now){
     sl_lan_sent(lan,now);return true;
 }
 int main(int argc,char **argv){
-    bool fixture=argc==3&&!strcmp(argv[1],"--loopback-test");
+    bool encrypted=argc==3&&!strcmp(argv[1],"--loopback-encrypted-test");
+    bool fixture=encrypted||(argc==3&&!strcmp(argv[1],"--loopback-test"));
     if(argc!=3||(!fixture&&strcmp(argv[1],"--private-lan"))){
-        fputs("Usage: linux-input-peer --private-lan CONFIG | --loopback-test CONFIG\n",stderr);return 1;
+        fputs("Usage: linux-input-peer --private-lan CONFIG | --loopback-test CONFIG | --loopback-encrypted-test CONFIG\n",stderr);return 1;
     }
-    config cfg={0};sl_auth auth={0};sl_game game={0};sl_lan lan={0};sl_pacer pace={0};sl_app_sender app={0};
+    config cfg={0};sl_auth auth={0};sl_remote remote={0};sl_game game={0};sl_lan lan={0};sl_pacer pace={0};sl_app_sender app={0};
     int fd=-1,code=1,x[2]={80,240},y[2]={120,120};uint32_t mask=0;
     if(!read_config(argv[2],&cfg)){fputs("Invalid private configuration\n",stderr);goto finish;}
     if(fixture){
@@ -156,7 +159,8 @@ int main(int argc,char **argv){
        fcntl(fd,F_SETFL,O_NONBLOCK)!=0){fputs("UDP binding failed\n",stderr);goto finish;}
     uint8_t nonce[SL_AUTH_NONCE];uint64_t start=micros(),last_check=0,next_send=0,next_report=0,done=0;
     if(!start||RAND_bytes(nonce,sizeof nonce)!=1||
-       sl_auth_init(&auth,&crypto,cfg.session,cfg.role,cfg.key,nonce,0)!=SL_OK||
+       (encrypted?sl_remote_init(&remote,&crypto,&sl_openssl_gcm,cfg.session,cfg.role,cfg.key,nonce,0):
+        sl_auth_init(&auth,&crypto,cfg.session,cfg.role,cfg.key,nonce,0))!=SL_OK||
        sl_game_init(&game,cfg.session,cfg.role)!=SL_OK||
        sl_pacer_init(&pace,16667,2,0)!=SL_OK){sl_secure_clear(nonce,sizeof nonce);goto finish;}
     sl_secure_clear(nonce,sizeof nonce);sl_secure_clear(cfg.key,sizeof cfg.key);
@@ -171,18 +175,18 @@ int main(int argc,char **argv){
             last_check=now;uint32_t current;
             if(!binding(&cfg,&current)||current!=mask){fputs("Private interface changed; stopped\n",stderr);goto finish;}
         }
-        if(sl_auth_expired(&auth,now,fixture?5000:60000,5000))goto finish;
-        uint8_t wire[SL_AUTH_MAX+1],plain[SL_UDP_MAX];size_t n=0;
-        sl_result r=sl_auth_control(&auth,now,wire,&n);
+        if(encrypted?sl_remote_expired(&remote,now,5000,5000):sl_auth_expired(&auth,now,fixture?5000:60000,5000))goto finish;
+        uint8_t wire[SL_REMOTE_MAX+1],plain[SL_UDP_MAX];size_t n=0;
+        sl_result r=encrypted?sl_remote_control(&remote,now,wire,&n):sl_auth_control(&auth,now,wire,&n);
         if(r==SL_OK){if(!send_packet(fd,wire,n))goto finish;}
         else if(r!=SL_WAIT)goto finish;
         for(unsigned i=0;i<8;i++){
             ssize_t got=recv(fd,wire,sizeof wire,0);
             if(got<0){if(transient(errno))break;goto finish;}
-            if(got==0||got>SL_AUTH_MAX)continue;
-            r=sl_auth_receive(&auth,now,wire,(size_t)got,plain,&n);
-            if(auth.failed)goto finish;
-            if(auth.established&&!established){
+            if(got==0||got>(encrypted?SL_REMOTE_MAX:SL_AUTH_MAX))continue;
+            r=encrypted?sl_remote_receive(&remote,now,wire,(size_t)got,plain,&n):sl_auth_receive(&auth,now,wire,(size_t)got,plain,&n);
+            if(encrypted?remote.failed:auth.failed)goto finish;
+            if((encrypted?remote.ready:auth.established)&&!established){
                 if(sl_lan_init(&lan,cfg.session,cfg.role,now)!=SL_OK)goto finish;
                 established=true;
                 if(!fixture)puts("Authenticated reference peer; scripted inputs active");
@@ -203,7 +207,7 @@ int main(int argc,char **argv){
             }
             if(now>=next_send){
                 next_send=now+8;n=sl_game_inputs(&game,plain);
-                if(n){size_t sealed=0;if(sl_auth_input(&auth,now,plain,n,wire,&sealed)!=SL_OK||!send_packet(fd,wire,sealed))goto finish;}
+                if(n){size_t sealed=0;if((encrypted?sl_remote_input(&remote,now,plain,n,wire,&sealed):sl_auth_input(&auth,now,plain,n,wire,&sealed))!=SL_OK||!send_packet(fd,wire,sealed))goto finish;}
             }
             sl_input pair[2];r=sl_pacer_tick(&pace,&game,now_us,pair);
             if(r==SL_OK){
@@ -230,7 +234,7 @@ int main(int argc,char **argv){
     if(!fixture&&established)code=0;
 finish:
     if(fd>=0)close(fd);
-    sl_auth_clear(&auth);sl_secure_clear(&cfg,sizeof cfg);sl_secure_clear(&game,sizeof game);
+    sl_auth_clear(&auth);sl_remote_clear(&remote);sl_secure_clear(&cfg,sizeof cfg);sl_secure_clear(&game,sizeof game);
     sl_secure_clear(&lan,sizeof lan);sl_secure_clear(&app,sizeof app);
     if(code)fputs("Reference peer stopped without completing its session\n",stderr);
     return code;
