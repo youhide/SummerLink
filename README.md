@@ -41,7 +41,7 @@ Start with offline validation and the disabled firmware build. The read-only pro
 | Descriptor-gated USB host adapter | Linux verified |
 | ESP32-S3 USB + authenticated LAN UDP firmware | Runtime setup, HMAC/replay gate and official ESP-IDF cross-build; hardware pending |
 | Linux reference opponent | Scripted local execution; two-process loopback convergence under loss, duplication and reordering |
-| Retail game adapter tooling | Revision-pinned local edits and BPS export tested; Pokémon Stadium US Rev 2 static audit and original MIPS counter payload verified; unmodified emulator smoke passed; playable patch pending |
+| Retail game adapter tooling | Revision-pinned local edits and BPS export tested; Pokémon Stadium US Rev 2 static audit and original MIPS counter payload verified; inert diagnostic boots with matching controller traces; playable network patch pending |
 | Cooperating N64 game integration | Paced sampling, bounded SC64 service and both original demo cross-builds verified offline |
 | Community node directory | Local Rust authenticated leases on actual regional sockets, client discovery and measured UDP RTT |
 | Regional rooms and relay | Local Rust room creation and one-time invitations, authenticated admission, discovery and restricted SLN3 forwarding tested over UDP |

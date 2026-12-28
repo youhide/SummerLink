@@ -78,8 +78,7 @@ The official Mupen64Plus 2.6.0 Linux bundle can execute this exact unmodified
 Rev 2 ROM with offscreen software rendering, HLE RSP and dummy audio. Two
 independent local processes reached 120 frame callbacks and stopped cleanly.
 These are boot/runtime smoke observations, not rental battle or state
-convergence tests. The bundled core does not include debugger support,
-so runtime RAM/PC tracing still requires a debugger-enabled core.
+convergence tests. A debugger-enabled upstream build now verifies real RAM and controller call paths; see the [inert diagnostic](stadium-controller-diagnostic.md).
 
 ```sh
 # Extract the official release from:
@@ -95,8 +94,7 @@ captured. It is not part of the default preflight and does not download a ROM.
 
 ## Remaining game integration
 
-1. Establish debugger-enabled emulation with two virtual controllers and
-   private save files; the unmodified boot smoke is already verified. No
+1. Debugger-enabled emulation with two virtual controllers and private save files is verified; implement explicit input substitution next. No
    audio, image or retail assets should be committed.
 2. Verify controller-presence emulation, raw input handoff before pressed/
    held calculations, and the Free Battle rental selection state.
@@ -113,5 +111,4 @@ captured. It is not part of the default preflight and does not download a ROM.
 6. Only then generate revision-locked local role images and boot-test them.
    Physical cartridge/bridge qualification remains separate and mandatory.
 
-No claim is made that the current code will boot a modified Pokémon Stadium
-image or complete a network battle.
+The [inert diagnostic](stadium-controller-diagnostic.md) boots a locally modified image and preserves the observed controller behavior. No claim is made that it can complete a network battle.

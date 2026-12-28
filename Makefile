@@ -8,6 +8,7 @@ check: test sanitize
 test:
 	python3 tests/rom_patch_test.py
 	python3 tests/stadium_audit_test.py
+	python3 tests/stadium_diagnostic_test.py
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -Isrc src/summerlink.c tests/test.c -o $(BUILD)/test
 	$(BUILD)/test
