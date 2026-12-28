@@ -86,6 +86,4 @@ payload hashes without a commercial ROM. Synthetic tests also validate
 padding and payload rejection. Only the opt-in command exercises the
 actual game image.
 
-The next step is to navigate a verified two-player rental battle and
-separate the game simulation tick, deterministic RNG and input sampling
-boundaries. The substitution digest is not battle-state convergence.
+The [Free Battle setup trace](stadium-free-battle-trace.md) reaches the rental team-selection overlay in both independent roles. The next gate is completing team selection and separating the simulation tick, deterministic RNG and input sampling boundaries. The substitution digest is not battle-state convergence.
