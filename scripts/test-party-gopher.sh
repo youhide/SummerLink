@@ -27,4 +27,10 @@ assert len(images)==4 and all(len(x)>4096 and x[:4]==bytes.fromhex("80371240") f
 assert len({hashlib.sha256(x).digest() for x in images})==4
 PY
 cargo build --manifest-path server/Cargo.toml --locked --bin summerlink-party
-python3 examples/n64-party-demo/gopher_fixture.py "$emulator" "$root/server/target/debug/summerlink-party" "$output/roms" "$session" "$output/acceptance"
+set --
+case "${PARTY_ENCRYPTED:-0}" in
+    0) ;;
+    1) set -- --encrypted;;
+    *) echo 'PARTY_ENCRYPTED must be 0 or 1' >&2; exit 1;;
+esac
+python3 examples/n64-party-demo/gopher_fixture.py "$emulator" "$root/server/target/debug/summerlink-party" "$output/roms" "$session" "$output/acceptance" "$@"

@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
-//! Loopback-only engineering fixture for the separate SLP1 profile.
+//! Separate SLP1 loopback fixture and SLP2 explicit encrypted private profile.
+#[path = "../interface.rs"]
+mod interface;
 use sha2::{Digest, Sha256};
 use std::{
     fs::File,
@@ -10,14 +12,16 @@ use std::{
 };
 use summerlink_directory::{
     hex,
-    party::{Coordinator, Member, Party, Peer, Phase, MAX_WIRE},
+    party::{Coordinator, Member, Party, Peer, Phase},
+    party_secure::{SecureLink, Side, MAX_SECURE_WIRE},
+    private_lan::PrivateSubnet,
     unhex,
 };
 
 fn invalid() -> io::Error {
     io::Error::new(
         io::ErrorKind::InvalidInput,
-        "invalid private SLP1 fixture configuration",
+        "invalid private party configuration",
     )
 }
 fn local(s: &str) -> io::Result<SocketAddr> {
@@ -65,10 +69,45 @@ fn wait(e: &io::Error) -> bool {
 fn session(s: &str) -> io::Result<u64> {
     Ok(u64::from_be_bytes(unhex(s).ok_or_else(invalid)?))
 }
-fn host(bind: SocketAddr, conf: &str) -> io::Result<()> {
+fn nonce() -> io::Result<[u8; 16]> {
+    let mut nonce = [0; 16];
+    File::open("/dev/urandom")?.read_exact(&mut nonce)?;
+    Ok(nonce)
+}
+fn new_link(side: Side, sid: u64, role: usize, key: [u8; 32]) -> io::Result<SecureLink> {
+    SecureLink::new(side, sid, role, key, nonce()?).ok_or_else(invalid)
+}
+fn scoped(s: &str, scope: Option<PrivateSubnet>) -> io::Result<SocketAddr> {
+    if let Some(net) = scope {
+        let a = s.parse().map_err(|_| invalid())?;
+        if !net.accepts(a) {
+            return Err(invalid());
+        }
+        Ok(a)
+    } else {
+        local(s)
+    }
+}
+fn valid(watch: &mut Option<interface::InterfaceWatch>) -> io::Result<()> {
+    if watch.as_mut().is_some_and(|w| !w.valid()) {
+        return Err(io::Error::other("private interface changed"));
+    }
+    Ok(())
+}
+fn host(
+    bind: SocketAddr,
+    conf: &str,
+    encrypted: bool,
+    mut watch: Option<interface::InterfaceWatch>,
+) -> io::Result<()> {
+    let scope = watch.as_ref().map(interface::InterfaceWatch::subnet);
+    if scope.is_some() && !encrypted {
+        return Err(invalid());
+    }
+    let profile = if encrypted { "SLP2" } else { "SLP1" };
     let mut lines = conf.lines();
     let first: Vec<_> = lines.next().ok_or_else(invalid)?.split(' ').collect();
-    if first.len() != 3 || first[0] != "SLP1" {
+    if first.len() != 3 || first[0] != profile {
         return Err(invalid());
     }
     let ticks = first[2].parse().map_err(|_| invalid())?;
@@ -79,23 +118,40 @@ fn host(bind: SocketAddr, conf: &str) -> io::Result<()> {
                 return Err(invalid());
             }
             Ok(Member {
-                endpoint: local(f[0])?,
+                endpoint: scoped(f[0], scope)?,
                 port: f[1].parse().map_err(|_| invalid())?,
                 key: unhex(f[2]).ok_or_else(invalid)?,
             })
         })
         .collect::<io::Result<_>>()?;
-    let party = Party::new(session(first[1])?, ticks, members).ok_or_else(invalid)?;
+    let sid = session(first[1])?;
+    let party = if let Some(net) = scope {
+        Party::private(sid, ticks, members, net)
+    } else {
+        Party::new(sid, ticks, members)
+    }
+    .ok_or_else(invalid)?;
+    let mut secure: Vec<(SocketAddr, SecureLink)> = if encrypted {
+        party
+            .members()
+            .iter()
+            .enumerate()
+            .map(|(role, m)| Ok((m.endpoint, new_link(Side::Coordinator, sid, role, m.key)?)))
+            .collect::<io::Result<_>>()?
+    } else {
+        Vec::new()
+    };
     if party.members().iter().any(|m| m.endpoint == bind) {
         return Err(invalid());
     }
     let s = socket(bind)?;
     let start = Instant::now();
     let mut state = Coordinator::new(party, 0);
-    let mut buf = [0; MAX_WIRE + 1];
+    let mut buf = [0; MAX_SECURE_WIRE + 1];
     let mut last = 0;
     let mut completed = None;
     loop {
+        valid(&mut watch)?;
         let now = ms(start);
         state.expire(now);
         if state.phase() == Phase::Failed {
@@ -106,18 +162,49 @@ fn host(bind: SocketAddr, conf: &str) -> io::Result<()> {
         if state.phase() == Phase::Done {
             let stop = *completed.get_or_insert(now + 500);
             if now >= stop {
-                println!("SLP1 coordinator: {ticks} complete ticks, all acknowledgements received");
+                println!(
+                    "{profile} coordinator: {ticks} complete ticks, all acknowledgements received"
+                );
                 return Ok(());
             }
         }
         if now >= last {
+            for (addr, link) in &secure {
+                if let Some(h) = link.handshake() {
+                    s.send_to(h.as_bytes(), addr)?;
+                }
+            }
             for (addr, packet) in state.broadcast() {
-                s.send_to(packet.as_bytes(), addr)?;
+                if encrypted {
+                    if let Some((_, link)) = secure.iter_mut().find(|(a, _)| *a == addr) {
+                        if link.ready() {
+                            s.send_to(&link.seal(packet.as_bytes()).ok_or_else(invalid)?, addr)?;
+                        }
+                    }
+                } else {
+                    s.send_to(packet.as_bytes(), addr)?;
+                }
             }
             last = now + 25;
         }
         match s.recv_from(&mut buf) {
-            Ok((n, source)) => state.receive(ms(start), source, &buf[..n]),
+            Ok((n, source)) => {
+                if scope.is_some_and(|net| !net.accepts(source)) {
+                    continue;
+                }
+                if encrypted {
+                    if let Some((_, link)) = secure.iter_mut().find(|(a, _)| *a == source) {
+                        let wire = &buf[..n];
+                        if wire.starts_with(b"SLP2 ") {
+                            link.receive_handshake(wire);
+                        } else if let Some(plain) = link.open(wire) {
+                            state.receive(ms(start), source, &plain);
+                        }
+                    }
+                } else {
+                    state.receive(ms(start), source, &buf[..n]);
+                }
+            }
             Err(e) if wait(&e) => {}
             Err(e) => return Err(e),
         }
@@ -207,28 +294,34 @@ fn native_send(line: &str) -> io::Result<()> {
     writeln!(out, "{line}")?;
     out.flush()
 }
-fn peer(bind: SocketAddr, hub: SocketAddr, conf: &str, native: bool) -> io::Result<()> {
+fn peer(
+    bind: SocketAddr,
+    hub: SocketAddr,
+    conf: &str,
+    native: bool,
+    encrypted: bool,
+    mut watch: Option<interface::InterfaceWatch>,
+) -> io::Result<()> {
+    let profile = if encrypted { "SLP2" } else { "SLP1" };
     if bind == hub {
         return Err(invalid());
     }
     let fields: Vec<_> = conf.trim_end_matches('\n').split(' ').collect();
-    if fields.len() != 7 || fields[0] != "SLP1" {
+    if fields.len() != 7 || fields[0] != profile {
         return Err(invalid());
     }
     let ticks = fields[2].parse().map_err(|_| invalid())?;
     let role = fields[3].parse().map_err(|_| invalid())?;
     let port = fields[4].parse().map_err(|_| invalid())?;
     let mask = unhex::<1>(fields[5]).ok_or_else(invalid)?[0];
-    let mut state = Peer::new(
-        session(fields[1])?,
-        ticks,
-        role,
-        port,
-        mask,
-        unhex(fields[6]).ok_or_else(invalid)?,
-        0,
-    )
-    .ok_or_else(invalid)?;
+    let sid = session(fields[1])?;
+    let key = unhex(fields[6]).ok_or_else(invalid)?;
+    let mut secure = if encrypted {
+        Some(new_link(Side::Peer, sid, role, key)?)
+    } else {
+        None
+    };
+    let mut state = Peer::new(sid, ticks, role, port, mask, key, 0).ok_or_else(invalid)?;
     let s = socket(bind)?;
     s.connect(hub)?;
     // Wait for the actual native ROM to boot before starting the local
@@ -237,10 +330,11 @@ fn peer(bind: SocketAddr, hub: SocketAddr, conf: &str, native: bool) -> io::Resu
     let mut offered = 0;
     let start = Instant::now();
     let mut last = 0;
-    let mut buf = [0; MAX_WIRE + 1];
+    let mut buf = [0; MAX_SECURE_WIRE + 1];
     let mut digest = Sha256::new();
     let mut demo = Demo::new(mask);
     loop {
+        valid(&mut watch)?;
         let now = ms(start);
         state.expire(now);
         if state.failed() {
@@ -250,7 +344,7 @@ fn peer(bind: SocketAddr, hub: SocketAddr, conf: &str, native: bool) -> io::Resu
         }
         if state.done() {
             let summary = format!(
-                "SLP1 role {role}: {ticks} ticks, digest {} state {}",
+                "{profile} role {role}: {ticks} ticks, digest {} state {}",
                 hex(&digest.finalize()),
                 hex(&demo.snapshot())
             );
@@ -280,14 +374,39 @@ fn peer(bind: SocketAddr, hub: SocketAddr, conf: &str, native: bool) -> io::Resu
             offered = state.next();
         }
         if now >= last {
-            for packet in state.outbound() {
-                s.send(packet.as_bytes())?;
+            if let Some(link) = secure.as_mut() {
+                if let Some(h) = link.handshake() {
+                    s.send(h.as_bytes())?;
+                }
+                if link.ready() {
+                    for packet in state.outbound() {
+                        s.send(&link.seal(packet.as_bytes()).ok_or_else(invalid)?)?;
+                    }
+                }
+            } else {
+                for packet in state.outbound() {
+                    s.send(packet.as_bytes())?;
+                }
             }
             last = now + 25;
         }
         match s.recv(&mut buf) {
             Ok(n) => {
-                if let Some(bundle) = state.receive(ms(start), &buf[..n]) {
+                let opened;
+                let wire = if let Some(link) = secure.as_mut() {
+                    if buf[..n].starts_with(b"SLP2 ") {
+                        link.receive_handshake(&buf[..n]);
+                        continue;
+                    }
+                    let Some(plain) = link.open(&buf[..n]) else {
+                        continue;
+                    };
+                    opened = plain;
+                    &opened[..]
+                } else {
+                    &buf[..n]
+                };
+                if let Some(bundle) = state.receive(ms(start), wire) {
                     // Independent deterministic four-port state, not an N64 ROM:
                     // each simulated tick consumes exactly all four inputs once.
                     digest.update((state.next() - 1).to_be_bytes());
@@ -329,13 +448,42 @@ fn peer(bind: SocketAddr, hub: SocketAddr, conf: &str, native: bool) -> io::Resu
 fn main() -> io::Result<()> {
     let args: Vec<_> = std::env::args().collect();
     match args.get(1).map(String::as_str) {
-        Some("host") if args.len() == 4 => host(local(&args[2])?, &read_private(&args[3])?),
-        Some("peer" | "native-peer") if args.len() == 5 => peer(
+        Some("host" | "host-encrypted") if args.len() == 4 => host(
             local(&args[2])?,
-            local(&args[3])?,
-            &read_private(&args[4])?,
-            args[1] == "native-peer",
+            &read_private(&args[3])?,
+            args[1] == "host-encrypted",
+            None,
         ),
+        Some("peer" | "native-peer" | "peer-encrypted" | "native-peer-encrypted")
+            if args.len() == 5 =>
+        {
+            peer(
+                local(&args[2])?,
+                local(&args[3])?,
+                &read_private(&args[4])?,
+                args[1].starts_with("native-"),
+                args[1].ends_with("-encrypted"),
+                None,
+            )
+        }
+        Some("host-encrypted-lan") if args.len() == 5 => {
+            let bind = args[2].parse().map_err(|_| invalid())?;
+            let watch = interface::InterfaceWatch::start(bind, &args[3])?;
+            host(bind, &read_private(&args[4])?, true, Some(watch))
+        }
+        Some("peer-encrypted-lan") if args.len() == 6 => {
+            let bind = args[2].parse().map_err(|_| invalid())?;
+            let watch = interface::InterfaceWatch::start(bind, &args[3])?;
+            let hub = scoped(&args[4], Some(watch.subnet()))?;
+            peer(
+                bind,
+                hub,
+                &read_private(&args[5])?,
+                false,
+                true,
+                Some(watch),
+            )
+        }
         _ => Err(invalid()),
     }
 }

@@ -29,12 +29,28 @@ impl Party {
         &self.members
     }
     pub fn new(session: u64, ticks: u32, members: Vec<Member>) -> Option<Self> {
+        Self::with_policy(session, ticks, members, local)
+    }
+    pub fn private(
+        session: u64,
+        ticks: u32,
+        members: Vec<Member>,
+        subnet: crate::private_lan::PrivateSubnet,
+    ) -> Option<Self> {
+        Self::with_policy(session, ticks, members, |a| subnet.accepts(a))
+    }
+    fn with_policy(
+        session: u64,
+        ticks: u32,
+        members: Vec<Member>,
+        accept: impl Fn(SocketAddr) -> bool,
+    ) -> Option<Self> {
         if session == 0 || !(1..=MAX_TICKS).contains(&ticks) || !(2..=4).contains(&members.len()) {
             return None;
         }
         let mut mask = 0u8;
         for (i, m) in members.iter().enumerate() {
-            if !local(m.endpoint)
+            if !accept(m.endpoint)
                 || m.port >= 4
                 || !varied_key(&m.key)
                 || members[..i].iter().any(|other| {

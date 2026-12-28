@@ -76,7 +76,7 @@ def proxy(link, hub, peer, role, stop):
     lost = duplicate = reordered = 0
     while not stop.is_set():
         try:
-            data, source = link.recvfrom(257)
+            data, source = link.recvfrom(512)
         except socket.timeout:
             continue
         if source == hub:
@@ -148,6 +148,7 @@ def main():
     parser.add_argument("rom_dir", type=Path)
     parser.add_argument("session", type=lambda s: int(s, 16))
     parser.add_argument("output", type=Path)
+    parser.add_argument("--encrypted", action="store_true")
     args = parser.parse_args()
     gopher, peer_bin, rom_dir, out = (p.resolve() for p in
                                       (args.gopher, args.peer, args.rom_dir, args.output))
@@ -169,7 +170,8 @@ def main():
     proxy_addresses = [s.getsockname() for s in links]
     tcp = [reserve(socket.SOCK_STREAM) for _ in PORTS]
     tcp_addresses = [s.getsockname() for s in tcp]
-    rows = [f"SLP1 {args.session:016x} {TICKS}"]
+    profile="SLP2" if args.encrypted else "SLP1"
+    rows = [f"{profile} {args.session:016x} {TICKS}"]
     children, sockets, logs = [], [], []
     stop = threading.Event()
 
@@ -190,7 +192,7 @@ def main():
         for role, port in enumerate(PORTS):
             rows.append(f"{endpoint(proxy_addresses[role])} {port} {keys[role]}")
             private(out / f"role{role}.local",
-                    f"SLP1 {args.session:016x} {TICKS} {role} {port} 0f {keys[role]}\n")
+                    f"{profile} {args.session:016x} {TICKS} {role} {port} 0f {keys[role]}\n")
             r = out / f"emu{role}"
             (r / "config/gopher64").mkdir(parents=True, mode=0o700)
             private(r / "config/gopher64/config.json", json.dumps(config))
@@ -225,12 +227,12 @@ def main():
                       for r, link in enumerate(links)]
             try:
                 hlog = log("host.log")
-                host = spawn([peer_bin, "host", endpoint(addresses[0]), out / "host.local"],
+                host = spawn([peer_bin, "host-encrypted" if args.encrypted else "host", endpoint(addresses[0]), out / "host.local"],
                              stdout=hlog, stderr=hlog)
                 time.sleep(.1)
                 peers = []
                 for r in range(4):
-                    peers.append(spawn([peer_bin, "native-peer", endpoint(addresses[r+1]),
+                    peers.append(spawn([peer_bin, "native-peer-encrypted" if args.encrypted else "native-peer", endpoint(addresses[r+1]),
                                        endpoint(proxy_addresses[r]), out / f"role{r}.local"],
                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                        stderr=log(f"peer{r}.log"), text=True, bufsize=1))
@@ -257,7 +259,7 @@ def main():
                 if time.monotonic()>deadline:
                     raise RuntimeError("native terminal trace missing")
                 time.sleep(.05)
-        print(f"Four actual independent N64 CPUs: 32 native receipts each; state {results[0]}")
+        print(f"{profile}: Four actual independent N64 CPUs: 32 native receipts each; state {results[0]}")
         print("UDP drop/duplicate/reorder totals:", tuple(map(sum,zip(*stats))))
     finally:
         stop.set()

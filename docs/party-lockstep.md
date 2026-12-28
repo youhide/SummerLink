@@ -161,9 +161,75 @@ or any commercial game.
 
 **Remaining product gates:** the current ESP-IDF firmware still exposes only
 existing two-player profiles; the virtual bridge does not qualify physical
-PI/USB/SC64 behavior. Four-party encrypted private-LAN transport, separate
+PI/USB/SC64 behavior. Four-party device-side encrypted transport and separate
 owner provisioning, physical cartridge compatibility, human game pacing and
 board/electrical verification are distinct gates. No public deployment or
 hardware activation is implemented here. Every commercial game needs its
 own verified adapter; the number of original controller ports alone does
 not establish deterministic four-player retail compatibility.
+
+## SLP2 encrypted owner-private room
+
+SLP2 is a **separate, explicit encrypted** network profile for the
+same immutable four-port barrier. It does not silently accept SLP1
+configuration or plaintext game packets. Each owner-enrolled role shares
+its own independent 256-bit secret with the trusted coordinator, and the
+coordinator accepts traffic only from that role's exact assigned endpoint.
+The coordinator sees the game's input vectors; this is not confidentiality
+against the coordinator, decentralized play, or a public service.
+
+The role and coordinator each generate a fresh 128-bit nonce from the
+operating system's cryptographic random source. Role-specific HMAC-SHA256
+hello/challenge/proof/ready messages bind the session, role and both
+nonces. Directional AES-256-GCM keys are independently derived with
+domain separation from that transcript using HMAC-SHA256. The
+[RustCrypto AES-GCM implementation](https://crates.io/crates/aes-gcm)
+is pinned by Cargo.lock. The profile does not implement its own AES/GCM.
+Each encryption consumes a new sequence number, including retransmissions;
+direction, role, session, sequence and length are authenticated associated
+data. The receiver checks a bounded 64-record replay window, and marks a
+record only after successful AEAD verification. The original SLP1 HMAC
+and full-vector barrier remain inside the encrypted record. Replays,
+forged future counters, wrong direction/role/session, tampered tags and
+the retired transcript cannot release an input; no mid-session key reset
+or re-entry exists. Independent fresh nonces also separate accidental
+repetition of an old identity/key, but operators must still generate
+a fresh room session and all role keys after every restart.
+
+The explicit commands `host-encrypted` and `peer-encrypted` retain
+loopback-only binding. For an independently reviewed trusted private
+interface, `host-encrypted-lan PRIVATE_IP:PORT INTERFACE PRIVATE_ROOM_FILE`
+and `peer-encrypted-lan LOCAL_IP:PORT INTERFACE REGIONAL_IP:PORT PRIVATE_ROLE_FILE`
+require an exact assigned active RFC1918 interface address, a directly
+connected route and same-subnet unicast endpoints. Wildcard, public,
+local-host, broadcast/network, mismatched interface and invalid prefix
+are rejected. Interface verification is refreshed during the session;
+a changed or stale result stops the process. The single-room bound
+coordinator does not accept registration, arbitrary destinations,
+public forwarding, NAT traversal, or player impersonation. Prepare
+owner-private mode-0600 configuration files with header `SLP2` and
+fresh independent keys, for example the same field layouts as the
+local `SLP1` fixture, version changed explicitly. No key belongs in
+arguments, logs, game ROMs, Git or the public directory.
+
+For the actual original four-N64 virtual acceptance use:
+
+```sh
+PARTY_ENCRYPTED=1 N64_INST=/path/to/libdragon GOPHER64=/path/to/gopher64 \\
+  sh scripts/test-party-gopher.sh /private/path/new-encrypted-party-run
+cargo test --manifest-path server/Cargo.toml --locked --test party_secure --test party_process
+```
+
+An actual four independent original N64 CPU run completed all 128 native
+receipts and confirmed terminal results through encrypted SLP2,
+the virtual SC64 transport and independent UDP processes. It reproduced
+the same native state and history digest as SLP1 despite 127 packet drops,
+219 duplicates and 177 reordered deliveries. Portable tests additionally
+exercise forged ciphertext and reject old handshake/session/role records
+without consuming a fresh receive counter. No physical private NIC was
+available in the test environment: the real process tests remain
+loopback, and private subnet/bind checking is synthetic. A device-side
+SLP2 implementation, ESP-IDF integration and validated physical SC64
+envelope are still required before the four-player hardware profile can
+be enabled. Global community matchmaking/relay deployment and independent
+security review remain separate gates.

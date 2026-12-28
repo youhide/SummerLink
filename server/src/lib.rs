@@ -365,3 +365,5 @@ pub mod private_lan;
 pub mod pair;
 
 pub mod party;
+
+pub mod party_secure;
