@@ -39,6 +39,7 @@ impl fmt::Display for PairError {
 }
 pub struct RoleRecord {
     encrypted: bool,
+    stadium: bool,
     room: String,
     session: u64,
     endpoint: SocketAddr,
@@ -59,9 +60,10 @@ impl RoleRecord {
         if f.len() != 7 || f[1] != "credentials" || !token(f[2], 16) {
             return Err(err);
         }
-        let encrypted = match f[0] {
-            "SLB1" => false,
-            "SLB2" => true,
+        let (encrypted, stadium) = match f[0] {
+            "SLB1" => (false, false),
+            "SLB2" => (true, false),
+            "SLB3" => (true, true),
             _ => return Err(err),
         };
         let session = u64::from_be_bytes(unhex(f[3]).ok_or(err)?);
@@ -77,6 +79,7 @@ impl RoleRecord {
         }
         Ok(Self {
             encrypted,
+            stadium,
             room: f[2].into(),
             session,
             endpoint,
@@ -143,6 +146,7 @@ pub fn build_pair(
         return Err(PairError::DuplicateRole);
     }
     if a.encrypted != b.encrypted
+        || a.stadium != b.stadium
         || a.room != b.room
         || a.session != b.session
         || a.endpoint != b.endpoint
@@ -161,7 +165,9 @@ pub fn build_pair(
         let w = &wifi[i];
         format!(
             "{}\n{}\n{}\n{}\n{}\n{}\n{}\n{:016x}\n{}\n{}\n{}\n",
-            if r.encrypted {
+            if r.stadium {
+                "STADIUM_RELAY"
+            } else if r.encrypted {
                 "RELAY_ENCRYPTED"
             } else {
                 "RELAY"

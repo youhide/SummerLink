@@ -36,9 +36,9 @@ test:
 	$(BUILD)/stadium-action-test
 	$(CC) $(CFLAGS) -Isrc -Itests src/stadium_bridge.c src/auth.c src/provision.c src/summerlink.c tests/crypto_openssl.c tests/stadium_bridge_test.c $(CRYPTO_LIBS) -o $(BUILD)/stadium-bridge-test
 	$(BUILD)/stadium-bridge-test
-	$(CC) $(CFLAGS) -Isrc -Itests -Iadapters/pokemon-stadium adapters/pokemon-stadium/emulator_link.c src/stadium_bridge.c src/summerlink.c src/session.c src/auth.c src/provision.c tests/crypto_openssl.c tests/stadium_action_link_test.c $(CRYPTO_LIBS) -o $(BUILD)/stadium-action-link-test
+	$(CC) $(CFLAGS) -Isrc -Itests -Iadapters/pokemon-stadium adapters/pokemon-stadium/emulator_link.c src/stadium_bridge.c src/remote.c src/relay.c src/crypto_gcm_openssl.c src/summerlink.c src/session.c src/auth.c src/provision.c tests/crypto_openssl.c tests/stadium_action_link_test.c $(CRYPTO_LIBS) -o $(BUILD)/stadium-action-link-test
 	$(BUILD)/stadium-action-link-test
-	$(CC) $(CFLAGS) -Isrc -Itests -Iadapters/pokemon-stadium adapters/pokemon-stadium/emulator_link.c src/stadium_bridge.c src/summerlink.c src/session.c src/auth.c src/provision.c tests/crypto_openssl.c tests/stadium_terminal_test.c $(CRYPTO_LIBS) -o $(BUILD)/stadium-terminal-test
+	$(CC) $(CFLAGS) -Isrc -Itests -Iadapters/pokemon-stadium adapters/pokemon-stadium/emulator_link.c src/stadium_bridge.c src/remote.c src/relay.c src/crypto_gcm_openssl.c src/summerlink.c src/session.c src/auth.c src/provision.c tests/crypto_openssl.c tests/stadium_terminal_test.c $(CRYPTO_LIBS) -o $(BUILD)/stadium-terminal-test
 	$(BUILD)/stadium-terminal-test
 	$(CC) $(CFLAGS) -Isrc src/provision.c tests/provision_test.c -o $(BUILD)/provision-test
 	$(BUILD)/provision-test
@@ -52,6 +52,8 @@ test:
 	$(BUILD)/usb-gate-test
 	$(CC) $(CFLAGS) -Isrc src/summerlink.c src/provision.c src/auth.c src/remote.c src/crypto_gcm_openssl.c tests/crypto_openssl.c tests/remote_test.c $(CRYPTO_LIBS) -o $(BUILD)/remote-test
 	$(BUILD)/remote-test
+	$(CC) $(CFLAGS) -Isrc -Itests src/summerlink.c src/provision.c src/auth.c src/remote.c src/stadium_bridge.c src/crypto_gcm_openssl.c tests/crypto_openssl.c tests/stadium_remote_test.c $(CRYPTO_LIBS) -o $(BUILD)/stadium-remote-test
+	$(BUILD)/stadium-remote-test
 sanitize:
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(SANITIZE) -Isrc src/summerlink.c tests/test.c -o $(BUILD)/sanitize
@@ -90,6 +92,8 @@ sanitize:
 	$(BUILD)/usb-gate-sanitize
 	$(CC) $(CFLAGS) $(SANITIZE) -Isrc src/summerlink.c src/provision.c src/auth.c src/remote.c src/crypto_gcm_openssl.c tests/crypto_openssl.c tests/remote_test.c $(CRYPTO_LIBS) -o $(BUILD)/remote-sanitize
 	$(BUILD)/remote-sanitize
+	$(CC) $(CFLAGS) $(SANITIZE) -Isrc -Itests src/summerlink.c src/provision.c src/auth.c src/remote.c src/stadium_bridge.c src/crypto_gcm_openssl.c tests/crypto_openssl.c tests/stadium_remote_test.c $(CRYPTO_LIBS) -o $(BUILD)/stadium-remote-sanitize
+	$(BUILD)/stadium-remote-sanitize
 test-crypto:
 	@test -n "$(MBEDTLS_INCLUDE)" && test -n "$(MBEDTLS_LIB)" || { echo "Set MBEDTLS_INCLUDE and MBEDTLS_LIB to official Mbed TLS headers and libmbedcrypto"; exit 1; }
 	mkdir -p $(BUILD)
@@ -101,5 +105,7 @@ test-crypto:
 	$(BUILD)/relay-interop
 	$(CC) $(CFLAGS) -DSL_REMOTE_MBEDTLS -Isrc -I$(MBEDTLS_INCLUDE) src/summerlink.c src/provision.c src/auth.c src/remote.c src/crypto_gcm_openssl.c src/crypto_gcm_mbedtls.c src/crypto_mbedtls.c tests/crypto_openssl.c tests/remote_test.c $(MBEDTLS_LIB) $(CRYPTO_LIBS) -o $(BUILD)/remote-interop
 	$(BUILD)/remote-interop
+	$(CC) $(CFLAGS) -DSL_TEST_MBEDTLS -Isrc -Itests -I$(MBEDTLS_INCLUDE) src/summerlink.c src/provision.c src/auth.c src/remote.c src/stadium_bridge.c src/crypto_gcm_openssl.c src/crypto_gcm_mbedtls.c src/crypto_mbedtls.c tests/crypto_openssl.c tests/stadium_remote_test.c $(MBEDTLS_LIB) $(CRYPTO_LIBS) -o $(BUILD)/stadium-remote-interop
+	$(BUILD)/stadium-remote-interop
 clean:
-	rm -f $(BUILD)/test $(BUILD)/sanitize $(BUILD)/session-test $(BUILD)/session-sanitize $(BUILD)/host-test $(BUILD)/host-sanitize $(BUILD)/game-test $(BUILD)/game-sanitize $(BUILD)/lan-test $(BUILD)/lan-sanitize $(BUILD)/cart-test $(BUILD)/cart-sanitize $(BUILD)/pacing-test $(BUILD)/pacing-sanitize $(BUILD)/provision-test $(BUILD)/provision-sanitize $(BUILD)/auth-test $(BUILD)/auth-sanitize $(BUILD)/auth-interop $(BUILD)/progress-test $(BUILD)/progress-sanitize $(BUILD)/relay-test $(BUILD)/relay-sanitize $(BUILD)/relay-interop $(BUILD)/usb-gate-test $(BUILD)/usb-gate-sanitize $(BUILD)/remote-test $(BUILD)/remote-sanitize $(BUILD)/remote-interop $(BUILD)/stadium-action-test $(BUILD)/stadium-action-sanitize $(BUILD)/stadium-action-link-test $(BUILD)/stadium-terminal-test $(BUILD)/stadium-bridge-test $(BUILD)/stadium-bridge-sanitize $(BUILD)/stadium-bridge-interop
+	rm -f $(BUILD)/test $(BUILD)/sanitize $(BUILD)/session-test $(BUILD)/session-sanitize $(BUILD)/host-test $(BUILD)/host-sanitize $(BUILD)/game-test $(BUILD)/game-sanitize $(BUILD)/lan-test $(BUILD)/lan-sanitize $(BUILD)/cart-test $(BUILD)/cart-sanitize $(BUILD)/pacing-test $(BUILD)/pacing-sanitize $(BUILD)/provision-test $(BUILD)/provision-sanitize $(BUILD)/auth-test $(BUILD)/auth-sanitize $(BUILD)/auth-interop $(BUILD)/progress-test $(BUILD)/progress-sanitize $(BUILD)/relay-test $(BUILD)/relay-sanitize $(BUILD)/relay-interop $(BUILD)/usb-gate-test $(BUILD)/usb-gate-sanitize $(BUILD)/remote-test $(BUILD)/remote-sanitize $(BUILD)/remote-interop $(BUILD)/stadium-action-test $(BUILD)/stadium-action-sanitize $(BUILD)/stadium-action-link-test $(BUILD)/stadium-terminal-test $(BUILD)/stadium-bridge-test $(BUILD)/stadium-bridge-sanitize $(BUILD)/stadium-bridge-interop $(BUILD)/stadium-remote-test $(BUILD)/stadium-remote-sanitize $(BUILD)/stadium-remote-interop

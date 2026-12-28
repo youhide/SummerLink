@@ -3,7 +3,7 @@ if(CONFIG_SUMMERLINK_ENABLE_ENCRYPTED_RELAY)
     list(APPEND encrypted_sources "../../../src/remote.c" "../../../src/crypto_gcm_mbedtls.c")
 endif()
 set(semantic_sources)
-if(CONFIG_SUMMERLINK_ENABLE_STADIUM_SEMANTIC)
+if(CONFIG_SUMMERLINK_ENABLE_STADIUM_SEMANTIC OR CONFIG_SUMMERLINK_ENABLE_STADIUM_RELAY)
     list(APPEND semantic_sources "../../../src/stadium_bridge.c")
 endif()
 idf_component_register(

@@ -75,8 +75,49 @@ static void negative(void){
     assert(sl_stadium_bridge_delivery(&s[1],out,&n)==SL_BAD);
     puts("Signed phase-frontier, action prestate and terminal-outcome conflicts rejected without delivery");
 }
+static void final_ack_overtake(void){
+    sl_auth a[2];both_auth(a);sl_stadium_bridge s[2];
+    uint8_t wire[SL_STADIUM_WIRE_MAX],out[SL_ACTION_SIZE];size_t n;
+    for(unsigned i=0;i<2;i++){assert(sl_stadium_bridge_init(&s[i],42,i,1000)==SL_OK);phase(&s[i],i,1814,1000);}
+    pump(s,a,1000,false);
+    for(unsigned i=0;i<2;i++){
+        sl_action x={42,123,1,(uint8_t)i,3,SL_ACTION_MOVE,(uint8_t)i};
+        assert(sl_action_encode(out,&x)&&sl_stadium_bridge_local(&s[i],out,sizeof out,1001)==SL_OK);
+    }
+    assert(sl_stadium_bridge_tick(&s[0],&a[0],1002,wire,&n)==SL_OK&&!memcmp(wire,"SAX1",4)&&!wire[5]);
+    assert(sl_stadium_bridge_receive(&s[1],&a[1],wire,n,1002)==SL_OK);
+    assert(sl_stadium_bridge_tick(&s[1],&a[1],1002,wire,&n)==SL_OK&&wire[5]);
+    assert(sl_stadium_bridge_receive(&s[0],&a[0],wire,n,1002)==SL_OK);
+    assert(sl_stadium_bridge_delivery(&s[0],out,&n)==SL_OK);
+    sl_stadium_bridge_delivered(&s[0]);
+    assert(sl_stadium_bridge_delivery(&s[1],out,&n)==SL_WAIT);
+    sl_terminal t={42,999,1814,SL_TERMINAL_OUTCOME,0,2};
+    assert(sl_terminal_encode(out,&t)&&sl_stadium_bridge_local(&s[0],out,sizeof out,1003)==SL_OK);
+    t.type=SL_TERMINAL_END;
+    assert(sl_terminal_encode(out,&t)&&sl_stadium_bridge_local(&s[0],out,sizeof out,1003)==SL_OK);
+    assert(sl_stadium_bridge_tick(&s[0],&a[0],1003,wire,&n)==SL_OK&&!memcmp(wire,"SLT2",4));
+    assert(sl_stadium_bridge_receive(&s[1],&a[1],wire,n,1003)==SL_OK&&s[1].peer_decision==1);
+    assert(sl_stadium_bridge_delivery(&s[1],out,&n)==SL_WAIT);
+    assert(sl_stadium_bridge_tick(&s[0],&a[0],1004,wire,&n)==SL_OK&&!memcmp(wire,"SAX1",4)&&wire[5]);
+    assert(sl_stadium_bridge_receive(&s[1],&a[1],wire,n,1004)==SL_OK);
+    assert(sl_stadium_bridge_delivery(&s[1],out,&n)==SL_OK);
+    sl_stadium_bridge_delivered(&s[1]);
+    t.role=1;t.type=SL_TERMINAL_OUTCOME;
+    assert(sl_terminal_encode(out,&t)&&sl_stadium_bridge_local(&s[1],out,sizeof out,1005)==SL_OK);
+    t.type=SL_TERMINAL_END;
+    assert(sl_terminal_encode(out,&t)&&sl_stadium_bridge_local(&s[1],out,sizeof out,1005)==SL_OK);
+    for(uint64_t now=1010;now<2000;now+=10){
+        pump(s,a,now,false);
+        for(unsigned i=0;i<2;i++)if(!s[i].end_delivered&&sl_stadium_bridge_delivery(&s[i],out,&n)==SL_OK){
+            sl_terminal x;assert(sl_terminal_decode(out,n,&x)&&x.type==SL_TERMINAL_CONFIRM);
+            sl_stadium_bridge_delivered(&s[i]);
+        }
+    }
+    assert(s[0].end_delivered&&s[1].end_delivered&&s[0].next==2&&s[1].next==2);
+    puts("Terminal overtaking final ACK preserves exactly the last offered semantic decision without permitting a later one");
+}
 int main(void){
-    negative();
+    negative();final_ack_overtake();
     sl_auth a[2];both_auth(a);
     sl_stadium_bridge s[2];for(unsigned i=0;i<2;i++)assert(sl_stadium_bridge_init(&s[i],42,i,1000)==SL_OK);
     uint64_t now=1000;phase(&s[0],0,1814,now);

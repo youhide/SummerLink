@@ -101,7 +101,7 @@ fn region(
     for line in contents.lines() {
         let f: Vec<_> = line.split(' ').collect();
         let fields = if encrypted_only {
-            if f.len() != 5 || f[0] != "encrypted" {
+            if f.len() != 5 || !matches!(f[0], "encrypted" | "stadium") {
                 return Err(invalid());
             }
             &f[1..]
@@ -116,7 +116,9 @@ fn region(
             unhex(fields[2]).ok_or_else(invalid)?,
             unhex(fields[3]).ok_or_else(invalid)?,
         ];
-        let added = if encrypted_only {
+        let added = if encrypted_only && f[0] == "stadium" {
+            region.provision_stadium_encrypted(0, fields[0], session, keys)
+        } else if encrypted_only {
             region.provision_encrypted(0, fields[0], session, keys)
         } else {
             region.provision(0, fields[0], session, keys)

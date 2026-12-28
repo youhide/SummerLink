@@ -513,7 +513,10 @@ int main(int argc,char **argv){
  mode=(unsigned)strtoul(argv[5],NULL,10);role=(unsigned)strtoul(argv[6],NULL,10);if(mode>4||role>1)return 1;
  if(argc==10){
    network_enabled=1;
-   if(!sl_emulator_link_open(&link,role,(unsigned)strtoul(argv[7],NULL,10),(unsigned)strtoul(argv[8],NULL,10),argv[9]))return 1;
+   const char *regional=getenv("SL_STADIUM_REGIONAL_ROLE_FILE");
+   unsigned local=(unsigned)strtoul(argv[7],NULL,10),peer=(unsigned)strtoul(argv[8],NULL,10);
+   if(regional&&*regional){if(!sl_emulator_link_open_stadium_relay(&link,role,local,peer,argv[9],regional))return 1;}
+   else if(!sl_emulator_link_open(&link,role,local,peer,argv[9]))return 1;
    sl_app_sender_init(&mock.sender,link.lockstep.session);
  }
  FILE *f=fopen(argv[1],"rb");if(!f)return 1;

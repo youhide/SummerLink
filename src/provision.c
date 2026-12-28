@@ -26,6 +26,10 @@ void sl_setup_init_stadium(sl_setup *s,bool lan,uint64_t now){
     if(!lan){sl_setup_cancel(s);return;}
     if(s->field!=SL_SETUP_ABORTED){s->stadium_enabled=true;s->field=SL_SETUP_MODE;}
 }
+void sl_setup_init_stadium_relay(sl_setup *s,bool lan,uint64_t now){
+    sl_setup_init_features(s,lan,true,true,now);
+    if(s->field!=SL_SETUP_ABORTED)s->stadium_relay_enabled=true;
+}
 void sl_setup_init_mode(sl_setup *s,bool lan,bool relay_enabled,uint64_t now){sl_setup_init_features(s,lan,relay_enabled,false,now);}
 void sl_setup_init(sl_setup *s,bool lan,uint64_t now){sl_setup_init_mode(s,lan,false,now);}
 sl_setup_event sl_setup_tick(sl_setup *s,uint64_t now) {
@@ -121,7 +125,9 @@ static sl_setup_event finish(sl_setup *s,uint64_t now) {
     bool ok=false;sl_setup_field next=s->field;
     switch(s->field) {
     case SL_SETUP_MODE:
-        if(s->stadium_enabled){
+        if(s->stadium_relay_enabled){
+            if(s->used==13&&!memcmp(s->line,"STADIUM_RELAY",13)){s->config.stadium=s->config.relay=s->config.encrypted=true;ok=true;}
+        }else if(s->stadium_enabled){
             if(s->used==7&&!memcmp(s->line,"STADIUM",7)){s->config.stadium=true;ok=true;}
         }else if(s->encrypted_enabled){
             if(s->used==15&&!memcmp(s->line,"RELAY_ENCRYPTED",15)){s->config.relay=true;s->config.encrypted=true;ok=true;}
@@ -174,7 +180,8 @@ static sl_setup_event finish(sl_setup *s,uint64_t now) {
         }
         if(s->used==7&&!memcmp(s->line,"RESTART",7)) {
             bool lan=s->lan,relay_enabled=s->relay_enabled,encrypted_enabled=s->encrypted_enabled;
-            if(s->stadium_enabled)sl_setup_init_stadium(s,lan,now);
+            if(s->stadium_relay_enabled)sl_setup_init_stadium_relay(s,lan,now);
+            else if(s->stadium_enabled)sl_setup_init_stadium(s,lan,now);
             else sl_setup_init_features(s,lan,relay_enabled,encrypted_enabled,now);
             return SL_SETUP_RESTART;
         }

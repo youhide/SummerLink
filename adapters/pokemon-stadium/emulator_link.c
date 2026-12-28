@@ -1,6 +1,9 @@
 #define _POSIX_C_SOURCE 200809L
 #include "emulator_link.h"
 #include "crypto_openssl.h"
+#include "crypto_gcm_openssl.h"
+#include <stdio.h>
+#include <stdlib.h>
 #include "provision.h"
 #include <arpa/inet.h>
 #include <errno.h>
@@ -32,44 +35,92 @@ static bool load_key(const char *path,uint8_t out[40]) {
     }
     close(fd);return good;
 }
-bool sl_emulator_link_open(sl_emulator_link *s,unsigned role,unsigned local_port,
-                           unsigned peer_port,const char *key_file) {
-    memset(s,0,sizeof *s);s->fd=-1;s->role=role;s->action_next=1;
-    if(role>1 || local_port<1024 || local_port>65535 || peer_port<1024 ||
-       peer_port>65535 || local_port==peer_port)return false;
+static bool load_role(const char *path,unsigned role,uint64_t session,unsigned port,char room[17],uint8_t key[32]){
+    int fd=open(path,O_RDONLY|O_NOFOLLOW|O_CLOEXEC);
+    if(fd<0)return false;
+    struct stat st;char line[257]={0};bool ok=fstat(fd,&st)==0&&S_ISREG(st.st_mode)&&
+        st.st_uid==getuid()&&(st.st_mode&0777)==0600&&st.st_size>0&&st.st_size<=256;
+    size_t n=0;
+    while(ok&&n<(size_t)st.st_size){
+        ssize_t got=read(fd,line+n,(size_t)st.st_size-n);
+        if(got<0&&errno==EINTR)continue;
+        if(got<=0){ok=false;break;}n+=(size_t)got;
+    }
+    close(fd);char tag[7],kind[16],sid[17],endpoint[32],hex[65],extra;unsigned owner;
+    if(ok)ok=sscanf(line,"%6s %15s %16s %16s %31s %u %64s %c",tag,kind,room,sid,endpoint,&owner,hex,&extra)==7;
+    char expected[32];snprintf(expected,sizeof expected,"127.0.0.1:%u",port);
+    if(ok)ok=!strcmp(tag,"SLB3")&&!strcmp(kind,"credentials")&&owner==role&&strlen(sid)==16&&
+        strtoull(sid,NULL,16)==session&&!strcmp(endpoint,expected)&&strlen(hex)==64;
+    for(unsigned i=0;ok&&i<32;i++){
+        unsigned value;
+        if(sscanf(hex+2*i,"%2x",&value)!=1){ok=false;break;}key[i]=(uint8_t)value;
+    }
+    sl_secure_clear(line,sizeof line);sl_secure_clear(hex,sizeof hex);return ok;
+}
+static sl_auth *active_auth(sl_emulator_link *s){return s->encrypted_region?&s->remote.auth:&s->auth;}
+static bool open_mode(sl_emulator_link *s,unsigned role,unsigned local_port,unsigned peer_port,const char *key_file,const char *role_file){
+    memset(s,0,sizeof *s);s->fd=-1;s->role=role;s->action_next=1;s->encrypted_region=role_file!=NULL;
+    if(role>1||local_port<1024||local_port>65535||peer_port<1024||peer_port>65535||local_port==peer_port)return false;
     uint8_t file[40]={0},nonce[SL_AUTH_NONCE];
     bool ok=load_key(key_file,file)&&RAND_bytes(nonce,sizeof nonce)==1;
     uint64_t session=0;
     for(unsigned i=0;i<8;i++)session=(session<<8)|file[i];
     uint64_t now=time_ms();
-    if(ok && now!=UINT64_MAX)ok=sl_auth_init(&s->auth,&sl_test_openssl,session,role,file+8,nonce,now)==SL_OK;
+    if(ok&&now!=UINT64_MAX){
+        if(role_file){
+            uint8_t key[32]={0},relay_nonce[16];char room[17]={0};
+            ok=load_role(role_file,role,session,peer_port,room,key)&&memcmp(key,file+8,32)&&
+               RAND_bytes(relay_nonce,sizeof relay_nonce)==1&&
+               sl_remote_init_stadium(&s->remote,&sl_test_openssl,&sl_openssl_gcm,session,role,file+8,nonce,now)==SL_OK&&
+               sl_relay_init_stadium_encrypted(&s->relay,&sl_test_openssl,room,session,role,key,relay_nonce,now)==SL_OK;
+            sl_secure_clear(key,sizeof key);sl_secure_clear(relay_nonce,sizeof relay_nonce);
+        }else ok=sl_auth_init(&s->auth,&sl_test_openssl,session,role,file+8,nonce,now)==SL_OK;
+    }else ok=false;
     sl_secure_clear(file,sizeof file);sl_secure_clear(nonce,sizeof nonce);
-    if(!ok)return false;
+    if(!ok){sl_emulator_link_close(s);return false;}
     sl_lockstep_init(&s->lockstep,session);
     struct sockaddr_in a={.sin_family=AF_INET,.sin_port=htons((uint16_t)local_port),.sin_addr={htonl(INADDR_LOOPBACK)}};
     s->fd=socket(AF_INET,SOCK_DGRAM|SOCK_NONBLOCK|SOCK_CLOEXEC,0);
-    if(s->fd<0)goto fail;
-    if(bind(s->fd,(struct sockaddr*)&a,sizeof a)<0)goto fail;
+    if(s->fd<0||bind(s->fd,(struct sockaddr*)&a,sizeof a)<0)goto fail;
     a.sin_port=htons((uint16_t)peer_port);
     if(connect(s->fd,(struct sockaddr*)&a,sizeof a)<0)goto fail;
     return true;
 fail:
     sl_emulator_link_close(s);return false;
 }
-static bool emit(sl_emulator_link *s,const uint8_t *p,size_t n,bool data) {
-    if(data && ++s->attempted%17==0){s->dropped++;return true;}
+bool sl_emulator_link_open(sl_emulator_link *s,unsigned role,unsigned local_port,unsigned peer_port,const char *key_file){
+    return open_mode(s,role,local_port,peer_port,key_file,NULL);
+}
+bool sl_emulator_link_open_stadium_relay(sl_emulator_link *s,unsigned role,unsigned local_port,unsigned peer_port,const char *key_file,const char *role_file){
+    return role_file&&open_mode(s,role,local_port,peer_port,key_file,role_file);
+}
+static bool send_wire(sl_emulator_link *s,const uint8_t *p,size_t n){
     ssize_t r=send(s->fd,p,n,0);
-    return r==(ssize_t)n || (r<0&&(errno==EAGAIN||errno==EINTR||errno==ECONNREFUSED));
+    return r==(ssize_t)n||(r<0&&(errno==EAGAIN||errno==EINTR||errno==ECONNREFUSED));
+}
+static bool emit_at(sl_emulator_link *s,const uint8_t *p,size_t n,bool data,uint64_t now) {
+    if(data&&++s->attempted%17==0){s->dropped++;return true;}
+    if(s->encrypted_region){
+        uint8_t outer[SL_RELAY_MAX];size_t len;
+        sl_result r=sl_relay_send_encrypted(&s->relay,now,p,n,outer,&len);
+        return r==SL_WAIT||(r==SL_OK&&send_wire(s,outer,len));
+    }
+    return send_wire(s,p,n);
+}
+static bool emit(sl_emulator_link *s,const uint8_t *p,size_t n,bool data){
+    return emit_at(s,p,n,data,time_ms());
 }
 static bool offer(sl_emulator_link *s,uint32_t frame,uint64_t now) {
-    uint8_t body[SL_UDP_MAX],wire[SL_AUTH_MAX];size_t len;
+    if(s->encrypted_region&&now<s->next_region_input)return true;
+    uint8_t body[SL_UDP_MAX],wire[SL_REMOTE_MAX];size_t len;
     unsigned n=frame<SL_WINDOW-1?frame+1:SL_WINDOW;
     uint32_t first=frame+1-n;sl_input ordered[SL_WINDOW];
     for(unsigned i=0;i<n;i++)ordered[i]=s->history[(first+i)%SL_WINDOW];
     size_t body_len=sl_encode_progress(body,s->lockstep.session,s->role,first,s->lockstep.next,ordered,n);
     if(!body_len)return false;
-    sl_result r=sl_auth_input(&s->auth,now,body,body_len,wire,&len);
-    return r==SL_WAIT || (r==SL_OK&&emit(s,wire,len,true));
+    sl_result r=s->encrypted_region?sl_remote_input(&s->remote,now,body,body_len,wire,&len):sl_auth_input(&s->auth,now,body,body_len,wire,&len);
+    if(s->encrypted_region&&r==SL_OK)s->next_region_input=now+12;
+    return r==SL_WAIT || (r==SL_OK&&emit_at(s,wire,len,true,now));
 }
 /* SLT1 is an explicit emulator-fixture terminal domain, separate from
  * ordinary SLN3 input and its replay sequence. No legacy/firmware support is
@@ -174,10 +225,20 @@ static bool receive_action(sl_emulator_link *s,const uint8_t *p,size_t n){
     return action_match(s);
 }
 static bool pump(sl_emulator_link *s,uint32_t frame,uint64_t now,bool send_input) {
-    uint8_t wire[SL_AUTH_MAX+1],plain[SL_UDP_MAX];size_t len;
-    sl_result r=sl_auth_control(&s->auth,now,wire,&len);
-    if(r!=SL_WAIT && (r!=SL_OK || !emit(s,wire,len,false)))return false;
-    if(send_input && !offer(s,frame,now))return false;
+    uint8_t wire[SL_RELAY_MAX+1],plain[SL_STADIUM_WIRE_MAX];size_t len;
+    sl_result r;
+    if(s->encrypted_region){
+        r=sl_relay_tick(&s->relay,now,wire,&len);
+        if(r!=SL_WAIT&&(r!=SL_OK||!send_wire(s,wire,len)))return false;
+        if(s->relay.phase==SL_RELAY_READY){
+            r=sl_remote_control(&s->remote,now,wire,&len);
+            if(r!=SL_WAIT&&(r!=SL_OK||!emit_at(s,wire,len,false,now)))return false;
+        }
+    }else{
+        r=sl_auth_control(&s->auth,now,wire,&len);
+        if(r!=SL_WAIT&&(r!=SL_OK||!emit_at(s,wire,len,false,now)))return false;
+    }
+    if(send_input&&!offer(s,frame,now))return false;
     for(unsigned i=0;i<32;i++){
         ssize_t n=recv(s->fd,wire,sizeof wire,0);
         if(n<0){
@@ -185,14 +246,31 @@ static bool pump(sl_emulator_link *s,uint32_t frame,uint64_t now,bool send_input
             if(errno==EINTR)continue;
             return false;
         }
-        if(s->bridge_active&&n>=4&&(!memcmp(wire,"SLH1",4)||!memcmp(wire,"SAX1",4)||!memcmp(wire,"SLT1",4))){
-            if(sl_stadium_bridge_receive(&s->bridge,&s->auth,wire,(size_t)n,now)==SL_BAD)return false;
-            continue;
+        if(s->encrypted_region){
+            uint8_t inner[SL_REMOTE_MAX];size_t size;
+            r=sl_relay_receive_encrypted(&s->relay,now,wire,(size_t)n,inner,&size);
+            if(s->relay.phase==SL_RELAY_FAILED)return false;
+            if(r!=SL_OK)continue;
+            sl_remote_kind kind=SL_REMOTE_INPUT;
+            r=sl_remote_stadium_receive(&s->remote,now,inner,size,plain,&len,&kind);
+            if(s->remote.failed)return false;
+            if(r!=SL_OK)continue;
+            if(kind==SL_REMOTE_SEMANTIC){
+                if(s->bridge_active&&sl_stadium_bridge_receive(&s->bridge,active_auth(s),plain,len,now)==SL_BAD)return false;
+                continue;
+            }
+            if(s->bridge_active)continue; /* no raw menu fallback */
+        }else{
+            if(s->bridge_active&&n>=4&&(!memcmp(wire,"SLH1",4)||!memcmp(wire,"SAX1",4)||!memcmp(wire,"SLT2",4)||!memcmp(wire,"SLT1",4))){
+                if(sl_stadium_bridge_receive(&s->bridge,&s->auth,wire,(size_t)n,now)==SL_BAD)return false;
+                continue;
+            }
+            if(n>=4&&!memcmp(wire,"SAX1",4)){if(!receive_action(s,wire,(size_t)n))return false;continue;}
+            if(n>=4&&!memcmp(wire,"SLT1",4)){if(!receive_end(s,wire,(size_t)n))return false;continue;}
+            r=sl_auth_receive(&s->auth,now,wire,(size_t)n,plain,&len);
+            if(s->auth.failed)return false;
+            if(s->bridge_active)continue;
         }
-        if(n>=4&&!memcmp(wire,"SAX1",4)){if(!receive_action(s,wire,(size_t)n))return false;continue;}
-        if(n>=4&&!memcmp(wire,"SLT1",4)){if(!receive_end(s,wire,(size_t)n))return false;continue;}
-        r=sl_auth_receive(&s->auth,now,wire,(size_t)n,plain,&len);
-        if(s->auth.failed)return false;
         if(r==SL_OK){s->received++;if(sl_receive(&s->lockstep,1-s->role,plain,len)!=SL_OK)return false;}
     }
     return true;
@@ -205,7 +283,7 @@ bool sl_emulator_link_exchange(sl_emulator_link *s,uint32_t local,uint32_t pair[
     s->history[frame%SL_WINDOW]=input;
     uint64_t start=time_ms(),next_send=start;
     if(start==UINT64_MAX)return false;
-    unsigned deadline=s->auth.established?5000:15000;
+    unsigned deadline=active_auth(s)->established?5000:15000;
     for(;;){
         uint64_t now=time_ms();
         if(now==UINT64_MAX||now<start||now-start>=deadline)return false;
@@ -238,8 +316,8 @@ bool sl_emulator_link_exchange(sl_emulator_link *s,uint32_t local,uint32_t pair[
 }
 bool sl_emulator_link_bridge_phase(sl_emulator_link *s,const uint8_t *p,size_t n){
     uint64_t now=time_ms();
-    if(s->bridge_active||now==UINT64_MAX||!s->auth.established||
-       sl_stadium_bridge_init(&s->bridge,s->auth.session,s->role,now)!=SL_OK||
+    if(s->bridge_active||now==UINT64_MAX||!active_auth(s)->established||
+       sl_stadium_bridge_init(&s->bridge,active_auth(s)->session,s->role,now)!=SL_OK||
        sl_stadium_bridge_local(&s->bridge,p,n,now)!=SL_OK)return false;
     s->bridge_active=true;return true;
 }
@@ -247,12 +325,16 @@ bool sl_emulator_link_bridge_idle(sl_emulator_link *s){
     if(!s->bridge_active)return true;
     uint64_t now=time_ms();uint8_t wire[SL_STADIUM_WIRE_MAX];size_t n;
     if(now==UINT64_MAX||!pump(s,s->lockstep.next,now,false))return false;
-    sl_result r=sl_stadium_bridge_tick(&s->bridge,&s->auth,now,wire,&n);
+    sl_result r=sl_stadium_bridge_tick(&s->bridge,active_auth(s),now,wire,&n);
     if(r==SL_WAIT)return true;
     if(r!=SL_OK)return false;
     if(!memcmp(wire,"SAX1",4)){if(++s->action_sent%5==0){s->action_dropped++;return true;}}
-    if(!memcmp(wire,"SLT1",4)){if(++s->terminal_sent%3==0){s->terminal_dropped++;return true;}}
-    return emit(s,wire,n,false);
+    if(!memcmp(wire,"SLT2",4)){if(++s->terminal_sent%3==0){s->terminal_dropped++;return true;}}
+    if(s->encrypted_region){
+        uint8_t sealed[SL_REMOTE_MAX];size_t len;
+        return sl_remote_stadium_semantic(&s->remote,now,wire,n,sealed,&len)==SL_OK&&emit_at(s,sealed,len,false,now);
+    }
+    return emit_at(s,wire,n,false,now);
 }
 bool sl_emulator_link_bridge_local(sl_emulator_link *s,const uint8_t *p,size_t n,uint8_t *out,size_t *len){
     *len=0;uint64_t start=time_ms();
@@ -330,5 +412,5 @@ bool sl_emulator_link_finish(sl_emulator_link *s){
 }
 void sl_emulator_link_close(sl_emulator_link *s) {
     if(s->fd>=0)close(s->fd);
-    s->fd=-1;sl_auth_clear(&s->auth);
+    s->fd=-1;sl_auth_clear(&s->auth);sl_remote_clear(&s->remote);sl_relay_clear(&s->relay);
 }

@@ -9,7 +9,7 @@ enum { SL_STADIUM_WIRE_MAX=116 };
 typedef struct {
     uint64_t session,heartbeat_tx,heartbeat_rx,action_tx,action_rx,end_tx,end_rx;
     uint64_t entered,last_time,pending_since,last_heartbeat,next_heartbeat,next_action,next_previous,next_end;
-    uint32_t next,frontier,remote_frontier;
+    uint32_t next,frontier,remote_frontier,final_decision,peer_decision;
     unsigned role;
     bool failed,phase,remote_phase,local_have,remote_have,remote_ack,previous_have;
     bool outcome,local_end,remote_end,end_ack,end_delivered;

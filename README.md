@@ -41,7 +41,7 @@ Start with offline validation and the disabled firmware build. The read-only pro
 | Descriptor-gated USB host adapter | Linux verified |
 | ESP32-S3 USB + authenticated LAN UDP firmware | Runtime setup, HMAC/replay gate and official ESP-IDF cross-build; hardware pending |
 | Linux reference opponent | Scripted local execution; two-process loopback convergence under loss, duplication and reordering |
-| Retail game adapter tooling | Revision-pinned local edits and BPS export tested; Pokémon Stadium US Rev 2 static audit and original MIPS counter payload verified; inert and controlled two-slot MIPS diagnostics verified; [ROM-installed native RNG and two authenticated Linux peers completed rental battles with matching observed HP, KO and winner](docs/stadium-native-clock.md); [native game-side cartridge endpoint completed six-rental battles with semantic move and roster barriers](docs/stadium-native-cartridge.md); [opt-in semantic private-LAN firmware source path](docs/stadium-bridge.md); physical profile inactive pending qualification |
+| Retail game adapter tooling | Revision-pinned local edits and BPS export tested; Pokémon Stadium US Rev 2 static audit and original MIPS counter payload verified; inert and controlled two-slot MIPS diagnostics verified; [ROM-installed native RNG and two authenticated Linux peers completed rental battles with matching observed HP, KO and winner](docs/stadium-native-clock.md); [native game-side cartridge endpoint completed six-rental battles with semantic move and roster barriers](docs/stadium-native-cartridge.md); [direct semantic private-LAN](docs/stadium-bridge.md) and [encrypted regional](docs/stadium-regional.md) firmware source paths; physical profile inactive pending qualification |
 | Cooperating N64 game integration | Paced sampling, bounded SC64 service and both original demo cross-builds verified offline |
 | Community node directory | Local Rust authenticated leases on actual regional sockets, client discovery and measured UDP RTT |
 | Regional rooms and relay | Local Rust room creation and one-time invitations, authenticated admission, discovery and restricted SLN3 forwarding tested over UDP |
@@ -66,6 +66,7 @@ sh scripts/preflight.sh
 - [USB host adapter and cartridge envelope](docs/usb-host.md)
 - [ESP32-S3 firmware setup and troubleshooting](docs/firmware.md)
 - [Pokémon Stadium semantic bridge](docs/stadium-bridge.md)
+- [Encrypted Pokémon Stadium regional mode](docs/stadium-regional.md)
 - [Local runtime Wi-Fi provisioning](docs/local-setup.md)
 - [Optional regional firmware transport](docs/relay-mode.md)
 - [Paired private UART configuration](server/pair.md)

@@ -3,12 +3,17 @@
 #include "auth.h"
 #include "stadium_action.h"
 #include "stadium_bridge.h"
+#include "relay.h"
 
 /* Linux loopback-only emulator fixture, not a production cartridge bridge. */
 typedef struct {
     int fd;
     unsigned role, attempted, dropped, received, exchanged;
     sl_auth auth;
+    sl_remote remote;
+    sl_relay relay;
+    bool encrypted_region;
+    uint64_t next_region_input;
     sl_lockstep lockstep;
     sl_input history[SL_WINDOW];
     /* Separate authenticated, explicitly opt-in terminal fixture. */
@@ -26,6 +31,7 @@ typedef struct {
 } sl_emulator_link;
 bool sl_emulator_link_open(sl_emulator_link *, unsigned role, unsigned local_port,
                            unsigned peer_port, const char *private_key_file);
+bool sl_emulator_link_open_stadium_relay(sl_emulator_link *,unsigned,unsigned,unsigned,const char *,const char *);
 bool sl_emulator_link_exchange(sl_emulator_link *,uint32_t local,uint32_t pair[2]);
 bool sl_emulator_link_bridge_phase(sl_emulator_link *,const uint8_t *,size_t);
 bool sl_emulator_link_bridge_idle(sl_emulator_link *);

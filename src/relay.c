@@ -24,7 +24,7 @@ void sl_relay_clear(sl_relay *s){sl_secure_clear(s,sizeof *s);s->phase=SL_RELAY_
 static sl_result fail(sl_relay *s){sl_relay_clear(s);return SL_BAD;}
 static bool observe(sl_relay *s,uint64_t now){
     if(s->phase==SL_RELAY_FAILED)return false;
-    if(now<s->last_time||now-s->started>=SL_RELAY_LIFETIME_MS||
+    if(now<s->last_time||now-s->started>=(s->stadium?SL_RELAY_STADIUM_LIFETIME_MS:SL_RELAY_LIFETIME_MS)||
        (s->phase!=SL_RELAY_READY&&now-s->started>=SL_RELAY_ADMISSION_MS)){(void)fail(s);return false;}
     s->last_time=now;return true;
 }
@@ -52,6 +52,18 @@ sl_result sl_relay_init_encrypted_private(sl_relay *s,const sl_crypto *crypto,co
     if(!sl_local_peer(local,mask,regional))return fail(s);
     sl_result r=init_mode(s,crypto,room,session,player,key,nonce,now,true);
     if(r==SL_OK){s->private_local=local;s->private_mask=mask;s->private_region=regional;}
+    return r;
+}
+sl_result sl_relay_init_stadium_encrypted(sl_relay *s,const sl_crypto *crypto,const char *room,uint64_t session,unsigned player,
+    const uint8_t key[SL_AUTH_KEY],const uint8_t nonce[SL_AUTH_NONCE],uint64_t now){
+    sl_result r=sl_relay_init_encrypted(s,crypto,room,session,player,key,nonce,now);
+    if(r==SL_OK)s->stadium=true;
+    return r;
+}
+sl_result sl_relay_init_stadium_encrypted_private(sl_relay *s,const sl_crypto *crypto,const char *room,uint64_t session,unsigned player,
+    const uint8_t key[SL_AUTH_KEY],const uint8_t nonce[SL_AUTH_NONCE],uint64_t now,uint32_t local,uint32_t mask,uint32_t regional){
+    sl_result r=sl_relay_init_encrypted_private(s,crypto,room,session,player,key,nonce,now,local,mask,regional);
+    if(r==SL_OK)s->stadium=true;
     return r;
 }
 static const char *protocol(const sl_relay *s){return s->encrypted?"SLR2":"SLR1";}

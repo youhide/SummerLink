@@ -23,7 +23,7 @@ static bool actions_agree(const sl_stadium_bridge *s){
 }
 static bool result_agrees(const sl_stadium_bridge *s){
     return s->outcome&&s->remote_end&&s->final.digest==s->peer_final.digest&&
-        s->final.winner==s->peer_final.winner&&s->final.frame==s->peer_final.frame;
+        s->final.winner==s->peer_final.winner&&s->final.frame==s->peer_final.frame&&s->final_decision==s->peer_decision;
 }
 sl_result sl_stadium_bridge_local(sl_stadium_bridge *s,const uint8_t *p,size_t n,uint64_t now){
     if(!observe(s,now))return SL_BAD;
@@ -35,17 +35,17 @@ sl_result sl_stadium_bridge_local(sl_stadium_bridge *s,const uint8_t *p,size_t n
     }
     if(!s->phase||s->local_end)return fail(s);
     if(sl_action_decode(p,n,&a)){
-        if(a.session!=s->session||a.role!=s->role||a.decision!=s->next||s->outcome)return fail(s);
+        if(a.session!=s->session||a.role!=s->role||a.decision!=s->next||s->outcome||(s->remote_end&&a.decision>s->peer_decision))return fail(s);
         if(s->local_have)return sl_action_same(&s->local,&a)?SL_OK:fail(s);
         if(!s->remote_have)s->pending_since=now;
         s->local=a;s->local_have=true;s->next_action=now;
         return s->remote_have&&!actions_agree(s)?fail(s):SL_OK;
     }
     if(!sl_terminal_decode(p,n,&t)||t.session!=s->session||t.role!=s->role||
-       t.frame!=s->frontier||t.type==SL_TERMINAL_CONFIRM||s->local_have)return fail(s);
+       t.frame!=s->frontier||t.type==SL_TERMINAL_CONFIRM||s->local_have||s->remote_have)return fail(s);
     if(t.type==SL_TERMINAL_OUTCOME){
         if(s->outcome)return fail(s);
-        s->outcome=true;s->final=t;
+        s->outcome=true;s->final=t;s->final_decision=s->next-1;
         return s->remote_end&&!result_agrees(s)?fail(s):SL_OK;
     }
     if(!s->outcome||s->final.digest!=t.digest||s->final.winner!=t.winner)return fail(s);
@@ -64,7 +64,7 @@ sl_result sl_stadium_bridge_receive(sl_stadium_bridge *s,const sl_auth *a,const 
     size_t body;
     if(n==HEARTBEAT_WIRE&&!memcmp(p,"SLH1",4))body=HEARTBEAT_BODY;
     else if(n==ACTION_WIRE&&!memcmp(p,"SAX1",4))body=ACTION_BODY;
-    else if(n==END_WIRE&&!memcmp(p,"SLT1",4))body=END_BODY;
+    else if(n==END_WIRE&&!memcmp(p,"SLT2",4))body=END_BODY;
     else return SL_STALE;
     unsigned noff=body==END_BODY?36:24;
     if(!header_ok(s,p)||memcmp(p+noff,a->peer,16)||memcmp(p+noff+16,a->nonce,16)||!verify(a,p,body))return SL_STALE;
@@ -86,7 +86,7 @@ sl_result sl_stadium_bridge_receive(sl_stadium_bridge *s,const sl_auth *a,const 
            v.session!=s->session||v.role!=1-s->role)return fail(s);
         if(v.decision<s->next)return SL_STALE;
         if(v.decision>s->next)return SL_STALE; /* bounded current decision; retry later */
-        if(s->remote_end||s->outcome)return fail(s);
+        if(s->outcome||(s->remote_end&&v.decision!=s->peer_decision))return fail(s);
         if(s->remote_have&&!sl_action_same(&s->remote,&v))return fail(s);
         if(p[5]&&!s->local_have)return fail(s);
         bool first=!s->remote_have;
@@ -98,12 +98,17 @@ sl_result sl_stadium_bridge_receive(sl_stadium_bridge *s,const sl_auth *a,const 
         return s->local_have&&!actions_agree(s)?fail(s):SL_OK;
     }
     if(seq<=s->end_rx)return SL_STALE;
-    sl_terminal t={s->session,sl_action_get(p+28,8),(uint32_t)sl_action_get(p+24,4),SL_TERMINAL_END,p[4],p[6]};
-    if(p[5]>1||p[7]||!sl_terminal_valid(&t)||t.frame!=s->frontier||
+    uint32_t decision=(uint32_t)sl_action_get(p+24,4);
+    sl_terminal t={s->session,sl_action_get(p+28,8),s->frontier,SL_TERMINAL_END,p[4],p[6]};
+    /* The peer may finish exactly one decision before us if its final ACK
+       overtakes an END datagram. Only that already-offered decision may
+       still complete. The phase frontier remains separately authenticated. */
+    if(p[5]>1||p[7]||!sl_terminal_valid(&t)||decision<s->next-1||decision>s->next||
+       (decision==s->next&&!s->local_have)||
        (p[5]&&!s->local_end))return fail(s);
-    if(s->remote_end&&(s->peer_final.digest!=t.digest||s->peer_final.winner!=t.winner))return fail(s);
+    if(s->remote_end&&(s->peer_final.digest!=t.digest||s->peer_final.winner!=t.winner||s->peer_decision!=decision))return fail(s);
     bool first=!s->remote_end;
-    s->remote_end=true;s->peer_final=t;s->end_rx=seq;if(p[5])s->end_ack=true;
+    s->remote_end=true;s->peer_final=t;s->peer_decision=decision;s->end_rx=seq;if(p[5])s->end_ack=true;
     if(first)s->next_end=now;
     return s->outcome&&!result_agrees(s)?fail(s):SL_OK;
 }
@@ -128,9 +133,9 @@ sl_result sl_stadium_bridge_tick(sl_stadium_bridge *s,const sl_auth *a,uint64_t 
     }
     if(!phase_agrees(s))return SL_WAIT;
     if(s->local_end&&now>=s->next_end){
-        if(!base(s,a,p,END_WIRE,"SLT1",&s->end_tx,36))return fail(s);
+        if(!base(s,a,p,END_WIRE,"SLT2",&s->end_tx,36))return fail(s);
         p[5]=(uint8_t)s->remote_end;p[6]=s->final.winner;
-        sl_action_put(p+24,s->frontier,4);sl_action_put(p+28,s->final.digest,8);
+        sl_action_put(p+24,s->final_decision,4);sl_action_put(p+28,s->final.digest,8);
         s->next_end=now+50;return seal(s,a,p,END_BODY,n);
     }
     if(s->previous_have&&now>=s->next_previous){

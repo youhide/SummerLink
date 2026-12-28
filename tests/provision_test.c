@@ -216,4 +216,28 @@ static void stadium_mode(void){
     assert(cfg.stadium&&!cfg.relay&&!cfg.encrypted&&zero(s.config.secret,32));
     sl_secure_clear(&cfg,sizeof cfg);
 }
-int main(void){fields();aborts();subnet();fuzz();relay_mode();encrypted_mode();stadium_mode();puts("PASS");return 0;}
+static void stadium_relay_mode(void){
+    sl_setup s;sl_runtime_config cfg;
+    sl_setup_init_stadium_relay(&s,false,0);assert(s.field==SL_SETUP_ABORTED);
+    sl_setup_init_stadium_relay(&s,true,0);
+    assert(line(&s,"STADIUM",1)==SL_SETUP_INVALID);
+    assert(line(&s,"RELAY_ENCRYPTED",1)==SL_SETUP_INVALID);
+    assert(line(&s,"DIRECT",1)==SL_SETUP_INVALID);
+    const char relay_key[]="202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f";
+    for(unsigned i=0;i<2;i++){
+        assert(line(&s,"STADIUM_RELAY",1+i)==SL_SETUP_ADVANCE);
+        assert(line(&s,"Local WiFi",1+i)==SL_SETUP_ADVANCE&&line(&s,"pass word!",1+i)==SL_SETUP_ADVANCE);
+        assert(line(&s,"8.8.8.8",1+i)==SL_SETUP_INVALID);
+        assert(line(&s,"192.168.20.42",1+i)==SL_SETUP_ADVANCE);
+        assert(line(&s,"",1+i)==SL_SETUP_ADVANCE&&line(&s,"",1+i)==SL_SETUP_ADVANCE);
+        assert(line(&s,"1",1+i)==SL_SETUP_ADVANCE&&line(&s,"1",1+i)==SL_SETUP_ADVANCE);
+        assert(line(&s,fixture_key,1+i)==SL_SETUP_ADVANCE&&line(&s,"room-a",1+i)==SL_SETUP_ADVANCE);
+        assert(line(&s,fixture_key,1+i)==SL_SETUP_INVALID&&zero(s.config.relay_secret,32));
+        assert(line(&s,relay_key,1+i)==SL_SETUP_ADVANCE&&!sl_setup_take(&s,&cfg));
+        if(i==0)assert(line(&s,"RESTART",2)==SL_SETUP_RESTART&&s.stadium_relay_enabled&&s.field==SL_SETUP_MODE&&zero(s.config.secret,32));
+    }
+    assert(line(&s,"START",2)==SL_SETUP_AUTHORIZED&&sl_setup_take(&s,&cfg));
+    assert(cfg.stadium&&cfg.relay&&cfg.encrypted&&memcmp(cfg.secret,cfg.relay_secret,32)&&zero(s.config.secret,32));
+    sl_secure_clear(&cfg,sizeof cfg);
+}
+int main(void){fields();aborts();subnet();fuzz();relay_mode();encrypted_mode();stadium_mode();stadium_relay_mode();puts("PASS");return 0;}

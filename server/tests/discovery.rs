@@ -1,4 +1,4 @@
-use std::net::SocketAddr;
+use std::{fmt::Write, net::SocketAddr};
 use summerlink_directory::discovery::{
     parse_list, ping, pong, pong_matches, Registration, MAX_LIST, RENEW_MS,
 };
@@ -93,9 +93,10 @@ fn rejects_untrusted_catalog_rows_and_duplicates() {
     }
     assert!(parse_list(&[b'x'; MAX_LIST + 1]).is_none());
     assert!(parse_list(b"SLD1 nodes").is_none());
-    let rows = (1..=17)
-        .map(|i| format!("node-{i} eu 127.0.0.1:{} 1\n", 1000 + i))
-        .collect::<String>();
+    let mut rows = String::new();
+    for i in 1..=17 {
+        writeln!(rows, "node-{i} eu 127.0.0.1:{} 1", 1000 + i).unwrap();
+    }
     assert!(parse_list(format!("SLD1 nodes\n{rows}").as_bytes()).is_none());
 }
 #[test]

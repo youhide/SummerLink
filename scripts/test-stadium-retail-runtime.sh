@@ -12,10 +12,11 @@ bundle=$(realpath "$MUPEN_BUNDLE")
 debugger=$(realpath "$MUPEN_DEBUGGER_CORE")
 umask 077
 work=$(mktemp -d)
-pid0= pid1=
+pid0= pid1= region_pid=
 cleanup(){
     [ -z "$pid0" ] || kill "$pid0" 2>/dev/null || :
     [ -z "$pid1" ] || kill "$pid1" 2>/dev/null || :
+    [ -z "$region_pid" ] || kill "$region_pid" 2>/dev/null || :
     rm -rf "$work"
 }
 trap cleanup EXIT
@@ -44,29 +45,58 @@ case "${STADIUM_SIX:-0}" in
     *) echo 'STADIUM_SIX must be 0 or 1' >&2; exit 1;;
 esac
 "${CC:-cc}" -Wall -Wextra -Werror -Wshadow -Isrc -Itests -Iadapters/pokemon-stadium -I"$bundle/api" \
-    "$fixture" adapters/pokemon-stadium/emulator_link.c src/stadium_bridge.c \
+    "$fixture" adapters/pokemon-stadium/emulator_link.c src/stadium_bridge.c src/remote.c src/relay.c src/crypto_gcm_openssl.c \
     src/stadium_clock.c src/stadium_action.c src/summerlink.c src/session.c src/auth.c src/provision.c tests/crypto_openssl.c \
     -L"$debugger" -Wl,-rpath,"$debugger" -Wl,-l:libmupen64plus.so.2 -ldl -lcrypto -o "$work/battle"
+regional_bin=
+if [ -n "${STADIUM_RELAY_BINARY:-}" ]; then
+    regional_bin=$(realpath "$STADIUM_RELAY_BINARY")
+    [ -x "$regional_bin" ] || { echo 'STADIUM_RELAY_BINARY must be executable' >&2; exit 1; }
+fi
 cd "$bundle"
 mkdir "$work/inactive-config"
 SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=offscreen LIBGL_ALWAYS_SOFTWARE=1 timeout 180 \
     "$work/inactive" "$work/inactive.z64" "$work/inactive-config" "$bundle" "$work/input.so" 0 0 > "$work/inactive.log"
 port0=${STADIUM_PORT0:-46260}
 port1=${STADIUM_PORT1:-46261}
+region_port=${STADIUM_REGION_PORT:-46262}
 run_role(){
-    SL_MOCK_OUTAGE_AT="$4" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=offscreen LIBGL_ALWAYS_SOFTWARE=1 \
-        timeout 1200 "$work/battle" "$work/role$1.z64" "$work/$5-$1" "$bundle" "$work/mock-input.so" 1 "$1" "$2" "$3" "$work/session.key" > "$work/$5-$1.log"
+    relay_role=
+    peer_port=$3
+    if [ -n "$regional_bin" ]; then
+        relay_role="$work/$5-role$1.local"
+        peer_port="$region_port"
+    fi
+    SL_STADIUM_REGIONAL_ROLE_FILE="$relay_role" SL_MOCK_OUTAGE_AT="$4" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=offscreen LIBGL_ALWAYS_SOFTWARE=1 \
+        timeout 1200 "$work/battle" "$work/role$1.z64" "$work/$5-$1" "$bundle" "$work/mock-input.so" 1 "$1" "$2" "$peer_port" "$work/session.key" > "$work/$5-$1.log"
 }
 # Each emulator boot makes fresh auth nonces. Both test pairs use only the
 # generated private diagnostic session, never a public network listener.
 for phase in battle outage; do
     mkdir "$work/$phase-0" "$work/$phase-1"
+    if [ -n "$regional_bin" ]; then
+        python3 - "$work" "$phase" "$region_port" <<'PYREGION'
+import pathlib,secrets,sys
+d=pathlib.Path(sys.argv[1]);phase=sys.argv[2];port=int(sys.argv[3])
+session=(d/"session.key").read_bytes()[:8].hex()
+keys=[secrets.token_hex(32) for _ in range(2)]
+(d/f"{phase}-room.local").write_text(f"stadium private-test {session} {keys[0]} {keys[1]}\n")
+for role in range(2):
+    (d/f"{phase}-role{role}.local").write_text(f"SLB3 credentials private-test {session} 127.0.0.1:{port} {role} {keys[role]}\n")
+PYREGION
+        "$regional_bin" region-encrypted "127.0.0.1:$region_port" "$work/$phase-room.local" >"$work/$phase-region.log" & region_pid=$!
+    fi
     cut=
     [ "$phase" = battle ] || cut=32
     run_role 0 "$port0" "$port1" "$cut" "$phase" & pid0=$!
     run_role 1 "$port1" "$port0" "$cut" "$phase" & pid1=$!
     wait "$pid0"; pid0=
     wait "$pid1"; pid1=
+    if [ -n "$region_pid" ]; then
+        kill "$region_pid" 2>/dev/null || :
+        wait "$region_pid" 2>/dev/null || :
+        region_pid=
+    fi
 done
 python3 - "$work" "${STADIUM_SIX:-0}" <<'PY'
 import pathlib,re,sys

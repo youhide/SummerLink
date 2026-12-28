@@ -45,3 +45,18 @@ See the [private encrypted engineering plan](../docs/encrypted-private-first-run
 ## Release gates
 
 Actual encrypted ESP32 operation, authenticated remote invitation/key distribution, real private-interface operation, NAT traversal, operator identity/discovery trust, public relay rate/abuse controls, forward-secrecy and independent security review are not delivered by this local path. No public bind, externally reachable relay, automatic fallback or ready-for-use Internet deployment is authorized. The hardware qualification gate remains closed.
+
+## Stadium semantic encrypted room
+
+The [Stadium regional profile](../docs/stadium-regional.md) uses the same
+bounded opaque SLR2 packet shape, with a separate end-to-end key domain.
+In an encrypted-only, owner-provisioned private room file, the explicit
+`stadium ROOM SESSION ROLE0_KEY ROLE1_KEY` row selects a 30-minute absolute
+lease for a human rental battle. The ordinary `encrypted` row retains the
+two-minute lease. No relay message or heartbeat renews either lifetime.
+
+Private paired role records for this source profile use the SLB3 label
+and produce the distinct STADIUM_RELAY local UART selection. The current
+encrypted owner-provisioned mode does not expose a public broker or
+discovery service. See the Stadium guide for source-only native loopback
+reproduction and reviewed physical prerequisites.

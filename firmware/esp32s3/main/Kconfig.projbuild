@@ -44,4 +44,13 @@ config SUMMERLINK_ENABLE_STADIUM_SEMANTIC
         authenticated role-owned battle decisions, phase and terminal events
         on the directly connected private subnet. No public listener or
         legacy relay fallback. Local USB START and electrical gates remain.
+config SUMMERLINK_ENABLE_STADIUM_RELAY
+    bool "Enable Stadium semantic encrypted-only regional private-LAN mode"
+    depends on SUMMERLINK_ENABLE_ENCRYPTED_RELAY && !SUMMERLINK_ENABLE_STADIUM_SEMANTIC
+    default n
+    help
+        Explicit owner-provisioned long-lease Stadium room on a reviewed
+        directly connected private regional endpoint. SLE1 protects menu
+        input, heartbeat, action and terminal records end to end. No public
+        listener or direct/ordinary relay fallback. USB START remains local.
 endmenu

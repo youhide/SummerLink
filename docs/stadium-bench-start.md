@@ -48,7 +48,8 @@ Use the official ESP-IDF v5.4.2 environment and the
 [existing firmware installation and first-run instructions](getting-started.md),
 including the default disabled build and official optional firmware profile
 checks. The ESP32-S3 firmware includes an explicit source-only
-[Stadium semantic profile](stadium-bridge.md); its configuration
+[Stadium direct semantic profile](stadium-bridge.md) and
+[encrypted regional profile](stadium-regional.md); their configuration
 is local, not embedded in the game runtime. Run the source-only preflight
 with `PREFLIGHT_RETAIL=1` if the pinned MIPS compiler is available and
 `PREFLIGHT_IDF=1` only in the official IDF environment.
@@ -104,6 +105,24 @@ current ROM:
 5. Confirm board protection/power-off behavior externally; logical USB
    root disable is not proof that VBUS is removed. A failure requires an
    entirely fresh authorized session, not automatic reconnect.
+
+## 5. Supported first retail scope and reviewed acceptance checklist
+
+- Exact canonical Pokémon Stadium US Rev 2; ordinary untimed two-player
+  Rental Free Battle, using normal menu entry, legal move selections and
+  forced roster replacements. One-rental and six-rental normal outcomes
+  are verified in the private native emulator fixture.
+- Not verified: timed rules, voluntary forfeit, Transfer Pak, tournaments,
+  minigames, CPU opponents, other ROM revisions or other titles.
+- Before any physical game activation: exact board/cartridge qualification,
+  observed read-only probe, protected VBUS and independent UART0 path,
+  reviewed real PI/SC64 bus behavior, matching canonical revision/session,
+  actual private-NIC binding at both endpoints, and explicit manual START.
+- First reviewed retail acceptance: complete an ordinary match; compare
+  authoritative decisions, HP/KO/winner and terminal acknowledgement;
+  deliberately interrupt the link and verify no unconfirmed action is
+  released and no automatic reconnection occurs. Confirm physical supply
+  shutdown externally.
 
 No universal game compatibility, public Internet service, binary release,
 or physical approval follows from the current software results.

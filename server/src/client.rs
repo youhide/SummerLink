@@ -34,7 +34,7 @@ impl Credential {
         }
         let mode = match f[0] {
             "SLB1" => RoomMode::Lan,
-            "SLB2" => RoomMode::Encrypted,
+            "SLB2" | "SLB3" => RoomMode::Encrypted,
             _ => return None,
         };
         let session = u64::from_be_bytes(unhex(f[3])?);

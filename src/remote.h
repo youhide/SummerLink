@@ -1,6 +1,7 @@
 #ifndef SUMMERLINK_REMOTE_H
 #define SUMMERLINK_REMOTE_H
 #include "auth.h"
+#include "stadium_bridge.h"
 
 /* Explicit encrypted remote mode. Existing private-LAN SLN3 and regional
  * listeners do not enable this codec. AES-GCM implementations are supplied
@@ -20,13 +21,21 @@ typedef struct {
     sl_auth auth;
     sl_gcm gcm;
     uint8_t master[SL_AUTH_KEY],tx_key[SL_AUTH_KEY],rx_key[SL_AUTH_KEY];
-    bool ready,failed;
+    bool ready,failed,stadium;
 } sl_remote;
 /* Caller must supply a fresh high-entropy PSK and fresh random runtime nonce,
  * never reinitialize/copy a live state, and use this mode on both peers.
  * Transport endpoint binding and rate limits are the caller's responsibility. */
 sl_result sl_remote_init(sl_remote *,const sl_crypto *,const sl_gcm *,uint64_t session,
     unsigned role,const uint8_t key[SL_AUTH_KEY],const uint8_t nonce[SL_AUTH_NONCE],uint64_t now);
+/* Explicit distinct handshake/traffic domain; the encrypted envelope stays
+ * the existing opaque SLE1 shape so SLR2 need not inspect game decisions. */
+sl_result sl_remote_init_stadium(sl_remote *,const sl_crypto *,const sl_gcm *,uint64_t,
+    unsigned,const uint8_t[SL_AUTH_KEY],const uint8_t[SL_AUTH_NONCE],uint64_t);
+typedef enum { SL_REMOTE_INPUT,SL_REMOTE_SEMANTIC } sl_remote_kind;
+sl_result sl_remote_stadium_semantic(sl_remote *,uint64_t,const uint8_t *,size_t,uint8_t *,size_t *);
+sl_result sl_remote_stadium_receive(sl_remote *,uint64_t,const uint8_t *,size_t,
+    uint8_t out[SL_STADIUM_WIRE_MAX],size_t *,sl_remote_kind *);
 void sl_remote_clear(sl_remote *);
 sl_result sl_remote_control(sl_remote *,uint64_t now,uint8_t out[SL_REMOTE_MAX],size_t *len);
 sl_result sl_remote_input(sl_remote *,uint64_t now,const uint8_t *,size_t,uint8_t out[SL_REMOTE_MAX],size_t *len);

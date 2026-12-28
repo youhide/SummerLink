@@ -28,7 +28,8 @@ fn private(path: &Path, data: &str) {
     file.write_all(data.as_bytes()).unwrap();
 }
 fn config(path: &Path, local: u16, peer: u16, role: usize) {
-    let key = (1..=32).map(|b| format!("{b:02x}")).collect::<String>(); // public test-only fixture
+    let bytes: Vec<u8> = (1..=32).collect();
+    let key = summerlink_directory::hex(&bytes); // public test-only fixture
     private(
         path,
         &format!("127.0.0.1\n{local}\n127.0.0.1\n{peer}\n{role}\n1a2b3c4d5e6f7890\n{key}\n"),

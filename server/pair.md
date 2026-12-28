@@ -90,3 +90,12 @@ cargo test --locked --test pair_process
 The native tests verify matching room/session/endpoint/roles, separate keys, strict Wi-Fi field limits, and exact UART field order. The process test generates real random regional role credentials through the broker with a synthetic private subnet, runs the CLI using private files, verifies mode-0600 outputs, rejects overwrites, insecure inputs/output directories and symbolic-link inputs, verifies interrupted writes with an OS file-size limit cannot publish empty UART files, and checks that no credentials are printed.
 
 The generated streams are then consumed by the existing C firmware setup parser. The test proves that the parser remains at the explicit confirmation step, authorizes START only inside the host simulation, initializes independent SLR1 credentials, performs mutual SLN3 game authentication with the generated shared key, and rejects forged and replayed game packets. The process test also creates a Direct pair, verifies complementary addresses and ports, rejects a zero session and output collision, feeds both streams into the actual Direct firmware parser, and checks mutual SLN3 authentication plus forged/replayed datagram rejection. The direct unit tests cover malformed endpoints, duplicate addresses, invalid session and degenerate entropy. Repeated generation produces a different game key. No device, actual private interface or real network credentials are involved.
+
+### Stadium encrypted regional role files
+
+Two matching owner-private SLB3 records use the same field order as SLB2
+but select the explicit STADIUM_RELAY profile. SLB2/SLB3 mixed-mode records
+are rejected; the generated field streams keep the new game key independent
+of the two regional role keys and never include START. The node must be
+owner-provisioned with a matching `stadium` room row and reviewed private
+interface. See [Stadium regional mode](../docs/stadium-regional.md).

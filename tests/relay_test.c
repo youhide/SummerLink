@@ -121,4 +121,16 @@ int main(void){
     assert(sl_relay_tick(&s,15000,wire,&n)==SL_BAD&&s.phase==SL_RELAY_FAILED);
     puts("SLR1 admission, exact opaque delivery, replay, stale ACK, forged tag, timeout, 1024 malformed signed messages and key clearing: PASS");
     encrypted();
+    /* The explicit Stadium client has a bounded 30-minute absolute upper
+       lease; ordinary SLR2's two-minute cap stays unchanged. */
+    assert(sl_relay_init_stadium_encrypted(&s,&test_crypto,"room-a",42,0,key,nonce,0)==SL_OK);
+    s.phase=SL_RELAY_READY; /* isolate only the local lease gate; admission above is independently tested */
+    assert(sl_relay_tick(&s,SL_RELAY_LIFETIME_MS,wire,&n)==SL_WAIT&&!n);
+    assert(sl_relay_tick(&s,SL_RELAY_STADIUM_LIFETIME_MS-1,wire,&n)==SL_WAIT&&!n);
+    assert(sl_relay_tick(&s,SL_RELAY_STADIUM_LIFETIME_MS,wire,&n)==SL_BAD&&s.phase==SL_RELAY_FAILED);
+    assert(sl_relay_init_stadium_encrypted_private(&s,&test_crypto,"room-a",42,0,key,nonce,0,
+        0xc0a80510,0xffffff00,0xc0a80511)==SL_OK&&s.stadium);
+    assert(sl_relay_init_stadium_encrypted_private(&s,&test_crypto,"room-a",42,0,key,nonce,0,
+        0xc0a80510,0xffffff00,0x08080808)==SL_BAD);
+    puts("Explicit Stadium relay lease and private endpoint policy: PASS");
 }

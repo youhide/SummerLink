@@ -195,3 +195,42 @@ fn encrypted_private_policy_is_distinct_and_checks_source_subnet() {
         .handle(120000, sources[0], packet.as_bytes(), || None)
         .is_none());
 }
+
+#[test]
+fn stadium_opaque_room_has_distinct_absolute_lease_without_renewal() {
+    use summerlink_directory::region::{ROOM_MS, STADIUM_ROOM_MS};
+    let mut r = Region::default();
+    assert!(r.provision_stadium_encrypted(0, ROOM, SESSION, [key(0), key(1)]));
+    let mut c = [
+        RelayClient::new(credential(0, "SLB3"), [8; 16], 0).unwrap(),
+        RelayClient::new(credential(1, "SLB3"), [9; 16], 0).unwrap(),
+    ];
+    for now in (0..1000).step_by(250) {
+        for (i, role) in c.iter_mut().enumerate() {
+            step(&mut r, role, i, now);
+        }
+    }
+    assert!(c.iter().all(RelayClient::ready));
+    for now in [ROOM_MS + 1, STADIUM_ROOM_MS - 1] {
+        let wire = c[0].transmit(now, &sealed(0)).unwrap();
+        let response = r
+            .handle(now, endpoint(5001), wire.as_bytes(), || None)
+            .unwrap();
+        assert_eq!(response.destination, endpoint(5002));
+        assert!(r
+            .handle(now, endpoint(5099), wire.as_bytes(), || None)
+            .is_none());
+        assert_eq!(
+            c[1].receive(now, endpoint(5000), response.packet.as_bytes()),
+            Some(sealed(0))
+        );
+    }
+    // Even the latest authenticated delivery cannot renew the absolute lease.
+    let wire = c[0].transmit(STADIUM_ROOM_MS, &sealed(0)).unwrap();
+    assert!(r
+        .handle(STADIUM_ROOM_MS, endpoint(5001), wire.as_bytes(), || None)
+        .is_none());
+    let mut private =
+        Region::private_lan(PrivateSubnet::new("192.168.5.1:5000".parse().unwrap(), 24).unwrap());
+    assert!(!private.provision_stadium_encrypted(0, ROOM, SESSION, [key(0), key(1)]));
+}

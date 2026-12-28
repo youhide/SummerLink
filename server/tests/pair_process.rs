@@ -259,6 +259,40 @@ fn generated_private_pair_is_consumed_by_real_firmware_parser_and_game_auth() {
     assert!(proof.status.success());
     assert_eq!(String::from_utf8(proof.stdout).unwrap(),"generated encrypted pair: firmware parser, explicit START gate, private SLR2 roles and SLE1 auth: PASS\n");
     assert!(proof.stderr.is_empty());
+    let stadium0 = scratch.0.join("stadium-role0.local");
+    let stadium1 = scratch.0.join("stadium-role1.local");
+    private(
+        &stadium0,
+        &fs::read_to_string(&host)
+            .unwrap()
+            .replacen("SLB1", "SLB3", 1),
+    );
+    private(
+        &stadium1,
+        &fs::read_to_string(&guest)
+            .unwrap()
+            .replacen("SLB1", "SLB3", 1),
+    );
+    let sout0 = scratch.0.join("stadium-uart0.local");
+    let sout1 = scratch.0.join("stadium-uart1.local");
+    let mixed = run(&[&stadium0, &enc1, &wifi0, &wifi1, &sout0, &sout1]);
+    assert!(!mixed.status.success() && !sout0.exists() && !sout1.exists());
+    let generated = run(&[&stadium0, &stadium1, &wifi0, &wifi1, &sout0, &sout1]);
+    assert!(
+        generated.status.success() && generated.stdout.is_empty() && generated.stderr.is_empty()
+    );
+    for p in [&sout0, &sout1] {
+        let fields = fs::read_to_string(p).unwrap();
+        assert!(fields.starts_with("STADIUM_RELAY\n") && !fields.ends_with("START\n"));
+        assert_eq!(fs::metadata(p).unwrap().permissions().mode() & 0o777, 0o600);
+    }
+    let proof = Command::new(&binary)
+        .args([&sout0, &sout1])
+        .arg("stadium")
+        .output()
+        .unwrap();
+    assert!(proof.status.success() && proof.stderr.is_empty());
+    assert_eq!(String::from_utf8(proof.stdout).unwrap(),"generated Stadium relay pair: firmware parser, explicit START gate, private SLR2 roles and separate SLE1 auth: PASS\n");
     // Repeating with fresh output paths produces a new independent game key.
     let repeat0 = scratch.0.join("repeat0.local");
     let repeat1 = scratch.0.join("repeat1.local");

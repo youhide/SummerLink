@@ -126,9 +126,11 @@ are outside this acceptance.
 
 The separate `SAC1` native cartridge action and `SLT0` outcome/end
 events use the existing bounded SC64 application channel. The Linux
-reference peers use distinct `SAX1` and `SLT1` HMAC-authenticated UDP
+reference peers use distinct `SAX1` and historical `SLT1` HMAC-authenticated UDP
 domains with fresh session nonces, role binding, replay checks and
-bounded retransmission. The [shared nonblocking bridge](stadium-bridge.md) now also provides the
+bounded retransmission. The current shared bridge uses SLT2 to bind terminal agreement to the final
+semantic decision, avoiding premature end when a final action ACK reorders.
+The [shared nonblocking bridge](stadium-bridge.md) now also provides the
 explicit opt-in ESP32-S3 direct private-LAN source path. This is still
 virtual-device acceptance, not a physically deployable image.
 
@@ -256,8 +258,8 @@ human-player UX.
 - Verify more six-rental semantic replacement matches, additional
   authoritative move/effect state and independent scheduling, as well as
   actual non-loopback transport. A single ordinary battle is not universal
-  compatibility. The separate semantic firmware profile remains disabled by
-  default and has no public or encrypted regional mode.
+  compatibility. Both the direct and encrypted regional semantic firmware
+  profiles remain disabled by default and have no public listener.
 - Integrate complete interactive human controllers and controlled session
   setup/abort without relying on a private test script. Validate isolation
   across game resets and unrelated activity.

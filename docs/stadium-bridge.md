@@ -16,7 +16,7 @@ menu frontier; raw SI network traffic is no longer accepted as battle input.
 |---|---|---|
 | SLB0 | SLH1 | One-way battle phase, authenticated heartbeat and matching menu frontier |
 | SAC1 | SAX1 | The original game's legal move, forced action or roster decision |
-| SLT0 OUTCOME / END | SLT1 | Same authoritative outcome and intentional end |
+| SLT0 OUTCOME / END | SLT2 | Same authoritative outcome, final semantic decision frontier and intentional end |
 | SLT0 CONFIRM | Via SC64 application delivery | Remote terminal agreement; native game waits for this before original battle return |
 
 Each network domain is HMAC-authenticated through the established session's
@@ -25,6 +25,12 @@ forged packets do not refresh heartbeat liveness. Neither cryptographic
 authentication nor the stable state digest makes an untrusted opponent's
 game implementation trustworthy: this is cooperative engineering, not
 an anti-cheat protocol.
+
+The SLT2 terminal includes the exact final semantic decision number, not
+the menu poll count. A terminal datagram may overtake an acknowledgement
+for the already-offered final action: that decision may still complete,
+but any new action beyond the terminal frontier is refused. This fixes a
+real asynchronous regional-routing race.
 
 The bridge uses a bounded current decision and a retained prior
 acknowledgement, never an unbounded queue. The cartridge host retains at
@@ -58,10 +64,12 @@ The local UART parser explicitly requires the literal `STADIUM` transport
 selection; it does not accept `DIRECT`, `RELAY` or `RELAY_ENCRYPTED` in
 this profile. Local START and every electrical gate remain mandatory.
 No initial credentials are embedded in firmware. The official pinned
-ESP-IDF v5.4.2/Xtensa 14.2 source build produced an 847,568-byte firmware
+ESP-IDF v5.4.2/Xtensa 14.2 source build produced an 847,888-byte firmware
 image (19% application partition free) and linked both semantic bridge
-and host mailbox symbols; the five pre-existing firmware profiles were also
-rebuilt successfully with the Stadium feature excluded. No binary is
+and host mailbox symbols; the five pre-existing firmware profiles were previously
+rebuilt successfully with the Stadium feature excluded. The ordinary
+encrypted profile was rebuilt again after adding the distinct regional
+Stadium mode; it still excludes the semantic bridge. No binary is
 distributed or flashed.
 
 The [private retail native acceptance](stadium-native-cartridge.md) uses two
@@ -74,7 +82,9 @@ both native games. Source code may be built without any commercial ROM. Private 
 only from a user-supplied canonical revision. No ROM, patched binary,
 game assets or hardware firmware image is published here.
 
-Remaining gates are actual private-NIC operation, physical board
-qualification, PI/SC64/FTDI timing, interactive human-player bench testing,
-reviewed retail activation, and secure Internet/relay integration. The
-existing relay profile is not a hidden fallback for this transport.
+The separate [encrypted Stadium regional mode](stadium-regional.md) carries
+these same authenticated messages inside SLE1/SLR2. Direct and regional
+profiles cannot fall back to one another. Remaining gates are actual
+private-NIC operation, physical board qualification, PI/SC64/FTDI timing,
+interactive human-player bench testing, reviewed retail activation and
+public Internet/discovery deployment review.

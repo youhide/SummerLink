@@ -5,6 +5,7 @@ use std::{collections::BTreeMap, net::SocketAddr};
 pub const MAX_ROOMS: usize = 16;
 pub const MAX_PACKET: usize = 512;
 pub const ROOM_MS: u64 = 120_000;
+pub const STADIUM_ROOM_MS: u64 = 1_800_000;
 pub const CHALLENGE_MS: u64 = 5_000;
 pub const RATE_PER_SECOND: u16 = 120;
 const INNER_MIN: usize = 88;
@@ -218,7 +219,7 @@ impl Region {
         if self.private_encrypted {
             return false;
         }
-        self.provision_mode(now, id, session, keys, RoomMode::Lan)
+        self.provision_mode(now, id, session, keys, RoomMode::Lan, ROOM_MS)
     }
     /// Encrypted rooms require explicit loopback or encrypted-only private policy.
     pub fn provision_encrypted(
@@ -231,7 +232,21 @@ impl Region {
         if self.private.is_some() && !self.private_encrypted {
             return false;
         }
-        self.provision_mode(now, id, session, keys, RoomMode::Encrypted)
+        self.provision_mode(now, id, session, keys, RoomMode::Encrypted, ROOM_MS)
+    }
+    /// Explicit long-lived opaque Stadium room. The lease is absolute,
+    /// owner-provisioned and never extended by heartbeat or data.
+    pub fn provision_stadium_encrypted(
+        &mut self,
+        now: u64,
+        id: &str,
+        session: u64,
+        keys: [Key; 2],
+    ) -> bool {
+        if self.private.is_some() && !self.private_encrypted {
+            return false;
+        }
+        self.provision_mode(now, id, session, keys, RoomMode::Encrypted, STADIUM_ROOM_MS)
     }
     fn provision_mode(
         &mut self,
@@ -240,6 +255,7 @@ impl Region {
         session: u64,
         keys: [Key; 2],
         mode: RoomMode,
+        lifetime: u64,
     ) -> bool {
         self.prune(now);
         if self.rooms.len() >= MAX_ROOMS
@@ -255,7 +271,7 @@ impl Region {
         {
             return false;
         }
-        let Some(expires) = now.checked_add(ROOM_MS) else {
+        let Some(expires) = now.checked_add(lifetime) else {
             return false;
         };
         self.rooms.insert(

@@ -216,3 +216,27 @@ fn encrypted_role_pair_is_distinct_and_never_falls_back() {
     )
     .is_err());
 }
+
+#[test]
+fn stadium_role_pair_requires_identical_explicit_mode() {
+    let record = |mode: &str, role_id: usize, seed: u8| {
+        RoleRecord::parse(
+            &role("room", 42, "192.168.5.10:46001", role_id, key(seed)).replacen("SLB1", mode, 1),
+        )
+        .unwrap()
+    };
+    assert_eq!(
+        build_pair(record("SLB2", 0, 10), record("SLB3", 1, 50), wifi(), || {
+            None
+        })
+        .unwrap_err(),
+        PairError::RoomMismatch
+    );
+    let pair = build_pair(record("SLB3", 0, 10), record("SLB3", 1, 50), wifi(), || {
+        Some(key(90))
+    })
+    .unwrap();
+    assert!(pair.iter().all(|p| p.starts_with("STADIUM_RELAY\n")
+        && p.lines().count() == 11
+        && !p.ends_with("START\n")));
+}

@@ -13,7 +13,13 @@ type Key = [u8; 32];
 type HmacSha256 = Hmac<Sha256>;
 
 pub fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
+    const DIGITS: &[u8; 16] = b"0123456789abcdef";
+    let mut result = String::with_capacity(bytes.len().saturating_mul(2));
+    for &byte in bytes {
+        result.push(DIGITS[(byte >> 4) as usize] as char);
+        result.push(DIGITS[(byte & 15) as usize] as char);
+    }
+    result
 }
 pub fn unhex<const N: usize>(s: &str) -> Option<[u8; N]> {
     if s.len() != N * 2
