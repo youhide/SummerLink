@@ -18,6 +18,7 @@
 | Run the offline validation without hardware | [Linux preflight](docs/readiness.md) |
 | Check USB host role and board power safety | [Hardware review](docs/hardware.md) |
 | Print the optional prototype enclosure | [Enclosure files](hardware/enclosure/README.md) — physical fit not verified |
+| Prepare a local ROM revision or review the first retail target | [Retail game adapters](docs/retail-game-adapters.md) |
 | Diagnose build, setup or game problems | [Troubleshooting](docs/troubleshooting.md) |
 
 Start with offline validation and the disabled firmware build. The read-only probe, Direct LAN and optional regional mode are staged engineering checks only, not public installation steps. All physical tests remain pending.
@@ -40,6 +41,7 @@ Start with offline validation and the disabled firmware build. The read-only pro
 | Descriptor-gated USB host adapter | Linux verified |
 | ESP32-S3 USB + authenticated LAN UDP firmware | Runtime setup, HMAC/replay gate and official ESP-IDF cross-build; hardware pending |
 | Linux reference opponent | Scripted local execution; two-process loopback convergence under loss, duplication and reordering |
+| Retail game adapter tooling | Revision-pinned local edits and BPS export tested; Pokémon Stadium US v1.0 is a target, not supported |
 | Cooperating N64 game integration | Paced sampling, bounded SC64 service and both original demo cross-builds verified offline |
 | Community node directory | Local Rust authenticated leases on actual regional sockets, client discovery and measured UDP RTT |
 | Regional rooms and relay | Local Rust room creation and one-time invitations, authenticated admission, discovery and restricted SLN3 forwarding tested over UDP |
@@ -50,7 +52,7 @@ Start with offline validation and the disabled firmware build. The read-only pro
 
 ## Developer setup
 
-Linux, a C11 compiler, Make, OpenSSL development headers/library (libcrypto), and a Rust toolchain with Cargo, rustfmt and Clippy are required for the complete portable preflight:
+Linux, Python 3, a C11 compiler, Make, OpenSSL development headers/library (libcrypto), and a Rust toolchain with Cargo, rustfmt and Clippy are required for the complete portable preflight:
 
 ```sh
 sh scripts/preflight.sh
@@ -71,6 +73,7 @@ sh scripts/preflight.sh
 - [Encrypted regional rooms](server/encrypted-room.md)
 - [Encrypted private-LAN engineering first run](docs/encrypted-private-first-run.md)
 - [Board and USB host power review](docs/hardware.md)
+- [Retail ROM adapters and Pokémon Stadium target](docs/retail-game-adapters.md)
 - [Cooperative game integration and original N64 demo](docs/cooperative-game.md)
 - [Delayed input pacing and cartridge I/O](docs/game-pacing.md)
 

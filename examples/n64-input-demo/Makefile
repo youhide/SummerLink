@@ -33,7 +33,10 @@ $(BUILD_DIR)/cart.o: ../../src/cart.c
 $(BUILD_DIR)/pacing.o: ../../src/pacing.c
 	@mkdir -p $(BUILD_DIR)
 	$(N64_CC) $(N64_CFLAGS) -MMD -MP -c $< -o $@
-$(BUILD_DIR)/summerlink_demo.elf: $(BUILD_DIR)/main.o $(BUILD_DIR)/summerlink.o $(BUILD_DIR)/session.o $(BUILD_DIR)/game.o $(BUILD_DIR)/cart.o $(BUILD_DIR)/pacing.o
+$(BUILD_DIR)/input_hook.o: ../../src/input_hook.c
+	@mkdir -p $(BUILD_DIR)
+	$(N64_CC) $(N64_CFLAGS) -MMD -MP -c $< -o $@
+$(BUILD_DIR)/summerlink_demo.elf: $(BUILD_DIR)/main.o $(BUILD_DIR)/summerlink.o $(BUILD_DIR)/session.o $(BUILD_DIR)/game.o $(BUILD_DIR)/cart.o $(BUILD_DIR)/pacing.o $(BUILD_DIR)/input_hook.o
 summerlink_demo.z64: N64_ROM_TITLE="SummerLink Input"
 clean:
 	rm -rf $(BUILD_DIR) summerlink_demo.z64

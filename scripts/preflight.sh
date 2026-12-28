@@ -22,6 +22,8 @@ case "${PREFLIGHT_N64:-0}" in
         # A fixed public test identifier is intentional; never use it for a real session.
         sh scripts/build-homebrew-pair.sh 1a2b3c4d5e6f7890 "$pair/roles"
         test "$(cat "$pair/roles/session-id.local")" = 1a2b3c4d5e6f7890
+        python3 tests/rom_patch_test.py "$pair/roles/player0.z64" "$pair/roles/player1.z64"
+        python3 tests/rom_patch_test.py "$pair/roles/player1.z64" "$pair/roles/player0.z64"
         # Invalid session and overwrite attempts must not change the first pair.
         if sh scripts/build-homebrew-pair.sh 0000000000000000 "$pair/invalid"; then exit 1; fi
         if sh scripts/build-homebrew-pair.sh 1a2b3c4d5e6f7890 "$pair/roles"; then exit 1; fi

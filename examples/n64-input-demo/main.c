@@ -2,7 +2,7 @@
 #include <stdio.h>
 #include <inttypes.h>
 #include "cart.h"
-#include "pacing.h"
+#include "input_hook.h"
 
 #ifndef SUMMERLINK_PLAYER
 #define SUMMERLINK_PLAYER 0
@@ -16,6 +16,7 @@
 static sl_game game;
 static sl_cart cart;
 static sl_pacer pacer;
+static sl_input_hook hook;
 static int x[2]={80,240},y[2]={120,120};
 static bool waiting=true;
 static int bounded(int n,int lo,int hi) {return n<lo?lo:(n>hi?hi:n);}
@@ -60,6 +61,7 @@ int main(void) {
        protocol buffers while running. Do not mix with the libdragon USB helper,
        SD/flash commands, external PI clients or cartridge debug services. */
     sl_cart_init(&cart,pi_rd,pi_wr,NULL,now);
+    sl_input_hook_init(&hook);
     for(;;) {
         now=get_ticks_us();
         if(!game.failed && cart.state!=SL_CART_FAILED) {
@@ -88,12 +90,15 @@ int main(void) {
                 if(n && sl_cart_queue_input(&cart,wire,n)!=SL_OK)game.failed=true;
             }
             if(!game.failed) {
-                sl_input pair[2];r=sl_pacer_tick(&pacer,&game,now,pair);
+                r=sl_input_hook_begin(&hook,&pacer,&game,now);
                 if(r==SL_OK) {
                     for(unsigned p=0;p<2;p++) {
-                        x[p]=bounded(x[p]+pair[p].x/16,17,302);
-                        y[p]=bounded(y[p]-pair[p].y/16,86,206);
+                        sl_input input;
+                        if(sl_input_hook_read(&hook,p,&input)!=SL_OK) {game.failed=true;break;}
+                        x[p]=bounded(x[p]+input.x/16,17,302);
+                        y[p]=bounded(y[p]-input.y/16,86,206);
                     }
+                    if(sl_input_hook_end(&hook)!=SL_OK)game.failed=true;
                     waiting=false;
                 } else if(r==SL_WAIT)waiting=true;
                 else game.failed=true;

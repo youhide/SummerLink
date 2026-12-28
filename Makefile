@@ -6,6 +6,7 @@ CRYPTO_LIBS ?= -lcrypto
 .PHONY: check test sanitize test-crypto clean
 check: test sanitize
 test:
+	python3 tests/rom_patch_test.py
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -Isrc src/summerlink.c tests/test.c -o $(BUILD)/test
 	$(BUILD)/test
@@ -21,6 +22,8 @@ test:
 	$(BUILD)/cart-test
 	$(CC) $(CFLAGS) -Isrc src/summerlink.c src/session.c src/game.c src/lan.c src/pacing.c tests/pacing_test.c -o $(BUILD)/pacing-test
 	$(BUILD)/pacing-test
+	$(CC) $(CFLAGS) -Isrc src/summerlink.c src/session.c src/game.c src/pacing.c src/input_hook.c tests/input_hook_test.c -o $(BUILD)/input-hook-test
+	$(BUILD)/input-hook-test
 	$(CC) $(CFLAGS) -Isrc src/provision.c tests/provision_test.c -o $(BUILD)/provision-test
 	$(BUILD)/provision-test
 	$(CC) $(CFLAGS) -Isrc src/summerlink.c src/provision.c src/lan.c src/auth.c tests/crypto_openssl.c tests/auth_test.c $(CRYPTO_LIBS) -o $(BUILD)/auth-test
@@ -49,6 +52,8 @@ sanitize:
 	$(BUILD)/cart-sanitize
 	$(CC) $(CFLAGS) $(SANITIZE) -Isrc src/summerlink.c src/session.c src/game.c src/lan.c src/pacing.c tests/pacing_test.c -o $(BUILD)/pacing-sanitize
 	$(BUILD)/pacing-sanitize
+	$(CC) $(CFLAGS) $(SANITIZE) -Isrc src/summerlink.c src/session.c src/game.c src/pacing.c src/input_hook.c tests/input_hook_test.c -o $(BUILD)/input-hook-sanitize
+	$(BUILD)/input-hook-sanitize
 	$(CC) $(CFLAGS) $(SANITIZE) -Isrc src/provision.c tests/provision_test.c -o $(BUILD)/provision-sanitize
 	$(BUILD)/provision-sanitize
 	$(CC) $(CFLAGS) $(SANITIZE) -Isrc src/summerlink.c src/provision.c src/lan.c src/auth.c tests/crypto_openssl.c tests/auth_test.c $(CRYPTO_LIBS) -o $(BUILD)/auth-sanitize

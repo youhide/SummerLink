@@ -8,3 +8,9 @@ firmware/esp32s3/sdkconfig*
 firmware/esp32s3/build*/
 server/target/
 server/*.local
+
+*.v64
+*.n64
+*.bps
+*.patch.local.json
+__pycache__/
