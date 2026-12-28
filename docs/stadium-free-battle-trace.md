@@ -84,3 +84,5 @@ same seed/tick/action progression and actual battle state under independent
 peer timing. Only after connecting the validated game input boundary to
 the authenticated SummerLink transport and testing stalls can we claim
 network gameplay. Hardware qualification remains separate and mandatory.
+
+The subsequent [authenticated emulator battle fixture](stadium-network-battle.md) has progressed beyond this original setup-only trace.

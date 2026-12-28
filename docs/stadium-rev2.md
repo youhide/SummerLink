@@ -111,4 +111,4 @@ captured. It is not part of the default preflight and does not download a ROM.
 6. Only then generate revision-locked local role images and boot-test them.
    Physical cartridge/bridge qualification remains separate and mandatory.
 
-The [inert diagnostic](stadium-controller-diagnostic.md) boots a locally modified image and preserves observed controller behavior. The [input diagnostic](stadium-input-diagnostic.md) verifies both controller slots in independent emulator roles. No claim is made that either can complete a network battle.
+The [inert diagnostic](stadium-controller-diagnostic.md) boots a locally modified image and preserves observed controller behavior. The [input diagnostic](stadium-input-diagnostic.md) verifies both controller slots in independent emulator roles. The [authenticated emulator battle](stadium-network-battle.md) now demonstrates an ordinary completed rental battle using debugger-only deterministic clock substitution over real loopback UDP. A native RNG patch and full state/interactive acceptance remain pending.
