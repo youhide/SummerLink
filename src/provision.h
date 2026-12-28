@@ -4,18 +4,18 @@
 
 /* RAM-only runtime configuration. No credential is a build setting. */
 typedef struct {
-    bool lan,relay,encrypted,stadium;
+    bool lan,relay,encrypted,stadium,party;
     char ssid[33],password[64];
     uint32_t peer_ipv4; /* Host-order numeric IPv4 address. */
     uint16_t local_port,peer_port;
-    uint8_t player;
+    uint8_t player,party_port,party_mask;
     uint64_t session;
     uint8_t secret[32],relay_secret[32];
     char room[17];
 } sl_runtime_config;
 typedef enum {
     SL_SETUP_MODE,SL_SETUP_SSID,SL_SETUP_PASSWORD,SL_SETUP_PEER,SL_SETUP_LOCAL_PORT,
-    SL_SETUP_PEER_PORT,SL_SETUP_PLAYER,SL_SETUP_SESSION,SL_SETUP_SECRET,SL_SETUP_ROOM,SL_SETUP_RELAY_SECRET,SL_SETUP_CONFIRM,
+    SL_SETUP_PEER_PORT,SL_SETUP_PLAYER,SL_SETUP_PARTY_PORT,SL_SETUP_PARTY_MASK,SL_SETUP_SESSION,SL_SETUP_SECRET,SL_SETUP_ROOM,SL_SETUP_RELAY_SECRET,SL_SETUP_CONFIRM,
     SL_SETUP_READY,SL_SETUP_ABORTED,SL_SETUP_CONSUMED
 } sl_setup_field;
 typedef enum {
@@ -28,11 +28,12 @@ typedef struct {
     uint64_t deadline,last_time;
     uint8_t line[65];
     size_t used;
-    bool invalid,skip_lf,lan,relay_enabled,encrypted_enabled,stadium_enabled,stadium_relay_enabled;
+    bool invalid,skip_lf,lan,relay_enabled,encrypted_enabled,stadium_enabled,stadium_relay_enabled,party_enabled;
 } sl_setup;
 void sl_secure_clear(void *,size_t);
 void sl_setup_init(sl_setup *,bool lan,uint64_t now_ms);
 void sl_setup_init_stadium(sl_setup *,bool lan,uint64_t now_ms);
+void sl_setup_init_party(sl_setup *,bool lan,uint64_t now_ms);
 void sl_setup_init_stadium_relay(sl_setup *,bool lan,uint64_t now_ms);
 void sl_setup_init_mode(sl_setup *,bool lan,bool relay_enabled,uint64_t now_ms);
 /* Encrypted-only build refuses all legacy transport selections. */

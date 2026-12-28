@@ -14,7 +14,7 @@ From the repository root, with a C11 compiler, Make, OpenSSL development headers
 sh scripts/preflight.sh
 ```
 
-This runs all portable normal/sanitized C suites, Rust format/Clippy/tests, and the generated UART/C-auth and separate-process game interoperability regressions. No CI account, serial connection or firmware flashing is used. To include all seven official firmware configurations, activate the reviewed ESP-IDF v5.4.2 environment and run:
+This runs all portable normal/sanitized C suites, Rust format/Clippy/tests, and the generated UART/C-auth and separate-process game interoperability regressions. No CI account, serial connection or firmware flashing is used. To include all eight official firmware configurations, activate the reviewed ESP-IDF v5.4.2 environment and run:
 
 ```sh
 PREFLIGHT_IDF=1 sh scripts/preflight.sh

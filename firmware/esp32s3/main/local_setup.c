@@ -27,7 +27,9 @@ static void prompt(sl_setup_field field,bool lan) {
     /* Fixed text only: never format a user-supplied field into the console. */
     switch(field) {
     case SL_SETUP_MODE:
-#if CONFIG_SUMMERLINK_ENABLE_STADIUM_RELAY
+#if CONFIG_SUMMERLINK_ENABLE_PARTY
+        printf("Transport PARTY only: ");
+#elif CONFIG_SUMMERLINK_ENABLE_STADIUM_RELAY
         printf("Transport STADIUM_RELAY only: ");
 #elif CONFIG_SUMMERLINK_ENABLE_STADIUM_SEMANTIC
         printf("Transport STADIUM only: ");
@@ -42,9 +44,23 @@ static void prompt(sl_setup_field field,bool lan) {
     case SL_SETUP_PEER:printf("Peer or regional private IPv4: ");break;
     case SL_SETUP_LOCAL_PORT:printf("Local UDP port [42464]: ");break;
     case SL_SETUP_PEER_PORT:printf("Peer or regional UDP port [42464]: ");break;
-    case SL_SETUP_PLAYER:printf("Local player 0 or 1: ");break;
+    case SL_SETUP_PLAYER:
+#if CONFIG_SUMMERLINK_ENABLE_PARTY
+        printf("Participant role 0 to 3: ");
+#else
+        printf("Local player 0 or 1: ");
+#endif
+        break;
+    case SL_SETUP_PARTY_PORT:printf("Owned physical controller port 0 to 3: ");break;
+    case SL_SETUP_PARTY_MASK:printf("Active controller mask (decimal, 3 to 15): ");break;
     case SL_SETUP_SESSION:printf("Fresh nonzero game session (hex): ");break;
-    case SL_SETUP_SECRET:printf("Fresh shared session key (64 hex digits; not echoed): ");break;
+    case SL_SETUP_SECRET:
+#if CONFIG_SUMMERLINK_ENABLE_PARTY
+        printf("Independent PARTY role key (64 hex digits; not echoed): ");
+#else
+        printf("Fresh shared session key (64 hex digits; not echoed): ");
+#endif
+        break;
     case SL_SETUP_ROOM:printf("Regional room identifier: ");break;
     case SL_SETUP_RELAY_SECRET:printf("Separate regional role key (64 hex digits; not echoed): ");break;
     case SL_SETUP_CONFIRM:
@@ -71,7 +87,9 @@ bool sl_local_setup(bool enable_lan,sl_runtime_config *result) {
     uart_ready=true;
     (void)uart_flush_input(UART_NUM_0);
     sl_setup setup;
-#if CONFIG_SUMMERLINK_ENABLE_STADIUM_RELAY
+#if CONFIG_SUMMERLINK_ENABLE_PARTY
+    sl_setup_init_party(&setup,enable_lan,(uint64_t)esp_timer_get_time()/1000u);
+#elif CONFIG_SUMMERLINK_ENABLE_STADIUM_RELAY
     sl_setup_init_stadium_relay(&setup,enable_lan,(uint64_t)esp_timer_get_time()/1000u);
 #elif CONFIG_SUMMERLINK_ENABLE_STADIUM_SEMANTIC
     sl_setup_init_stadium(&setup,enable_lan,(uint64_t)esp_timer_get_time()/1000u);

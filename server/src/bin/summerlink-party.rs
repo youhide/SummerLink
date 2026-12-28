@@ -4,10 +4,11 @@
 mod interface;
 use sha2::{Digest, Sha256};
 use std::{
-    fs::File,
+    fs::{self, DirBuilder, File, OpenOptions},
     io::{self, Read, Write},
     net::{SocketAddr, UdpSocket},
-    os::unix::fs::{MetadataExt, PermissionsExt},
+    os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt},
+    path::Path,
     time::{Duration, Instant},
 };
 use summerlink_directory::{
@@ -146,7 +147,11 @@ fn host(
     }
     let s = socket(bind)?;
     let start = Instant::now();
-    let mut state = Coordinator::new(party, 0);
+    let mut state = if scope.is_some() {
+        Coordinator::private_start(party, 0)
+    } else {
+        Coordinator::new(party, 0)
+    };
     let mut buf = [0; MAX_SECURE_WIRE + 1];
     let mut last = 0;
     let mut completed = None;
@@ -445,6 +450,132 @@ fn peer(
         }
     }
 }
+/// Owner-only provisioning for the distinct original PARTY profile.
+fn prepare_room(host: SocketAddr, prefix: u8, metadata: &Path, output: &Path) -> io::Result<()> {
+    let subnet = PrivateSubnet::new(host, prefix).ok_or_else(invalid)?;
+    let owner_dir = metadata
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let owner = fs::symlink_metadata(owner_dir)?;
+    if !owner.is_dir() || owner.permissions().mode() & 0o077 != 0 {
+        return Err(invalid());
+    }
+    if fs::symlink_metadata(metadata)?.uid() != owner.uid() {
+        return Err(invalid());
+    }
+    let metadata_text = read_private(metadata.to_str().ok_or_else(invalid)?)?;
+    let mut sid = [0; 8];
+    File::open("/dev/urandom")?.read_exact(&mut sid)?;
+    let sid = u64::from_be_bytes(sid);
+    let mut members = Vec::new();
+    let mut wifi = Vec::new();
+    for line in metadata_text.lines() {
+        let f: Vec<_> = line.split(' ').collect();
+        if f.len() != 3 || !summerlink_directory::token(f[2], 32) {
+            return Err(invalid());
+        }
+        let endpoint = f[0].parse().map_err(|_| invalid())?;
+        let controller = f[1].parse().map_err(|_| invalid())?;
+        let path = owner_dir.join(f[2]);
+        if fs::symlink_metadata(&path)?.uid() != owner.uid() {
+            return Err(invalid());
+        }
+        let text = read_private(path.to_str().ok_or_else(invalid)?)?;
+        let mut fields = text.strip_suffix('\n').unwrap_or(&text).split('\n');
+        let ssid = fields.next().ok_or_else(invalid)?;
+        let pass = fields.next().ok_or_else(invalid)?;
+        if fields.next().is_some()
+            || ssid.is_empty()
+            || ssid.len() > 32
+            || !ssid.bytes().all(|b| b >= 32 && b != 127)
+            || !(8..=63).contains(&pass.len())
+            || !pass.bytes().all(|b| (32..=126).contains(&b))
+        {
+            return Err(invalid());
+        }
+        let mut key = [0; 32];
+        File::open("/dev/urandom")?.read_exact(&mut key)?;
+        members.push(Member {
+            endpoint,
+            port: controller,
+            key,
+        });
+        wifi.push((ssid.to_owned(), pass.to_owned()));
+    }
+    let party = Party::private(sid, 32, members, subnet).ok_or_else(invalid)?;
+    let parent = output
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let parent_meta = fs::symlink_metadata(parent)?;
+    if !parent_meta.is_dir()
+        || parent_meta.uid() != owner.uid()
+        || parent_meta.permissions().mode() & 0o077 != 0
+    {
+        return Err(invalid());
+    }
+    let mask = party.members().iter().fold(0u8, |m, v| m | (1 << v.port));
+    let write = |path: &Path, data: &str| -> io::Result<()> {
+        let mut f = OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .mode(0o600)
+            .open(path)?;
+        f.write_all(data.as_bytes())?;
+        f.sync_all()
+    };
+    let mkdir = |path: &Path| DirBuilder::new().mode(0o700).create(path);
+    mkdir(output)?;
+    let mut rows = format!("SLP2 {sid:016x} 32\n");
+    let mut receipt=format!("SUMMERLINK-PARTY-ROOM-1\nendpoint {host}\nsession {sid:016x}\nmask {mask}\nlocal START required\n");
+    for (role, member) in party.members().iter().enumerate() {
+        let secret = hex(&member.key);
+        rows += &format!("{} {} {secret}\n", member.endpoint, member.port);
+        receipt += &format!(
+            "role {role} port {} endpoint {}\n",
+            member.port, member.endpoint
+        );
+        let dir = output.join(format!("player-{role}"));
+        mkdir(&dir)?;
+        write(
+            &dir.join("peer.local"),
+            &format!(
+                "SLP2 {sid:016x} 32 {role} {} {mask:02x} {secret}\n",
+                member.port
+            ),
+        )?;
+        let (ssid, pass) = &wifi[role];
+        write(
+            &dir.join("uart.local"),
+            &format!(
+                "PARTY\n{ssid}\n{pass}\n{}\n{}\n{}\n{role}\n{}\n{mask}\n{sid:016x}\n{secret}\n",
+                host.ip(),
+                member.endpoint.port(),
+                host.port(),
+                member.port
+            ),
+        )?;
+        File::open(&dir)?.sync_all()?;
+    }
+    let region = output.join("region");
+    mkdir(&region)?;
+    write(&region.join("host.local"), &rows)?;
+    File::open(&region)?.sync_all()?;
+    File::open(output)?.sync_all()?;
+    let ready = output.join("READY");
+    let publish = (|| -> io::Result<()> {
+        write(&ready, &receipt)?;
+        File::open(output)?.sync_all()?;
+        File::open(parent)?.sync_all()
+    })();
+    if let Err(e) = publish {
+        let _ = fs::remove_file(&ready);
+        return Err(e);
+    }
+    println!("New private PARTY room prepared; no network, device, or START action performed.");
+    Ok(())
+}
 fn main() -> io::Result<()> {
     let args: Vec<_> = std::env::args().collect();
     match args.get(1).map(String::as_str) {
@@ -484,6 +615,12 @@ fn main() -> io::Result<()> {
                 Some(watch),
             )
         }
+        Some("prepare-encrypted-room") if args.len() == 6 => prepare_room(
+            args[2].parse().map_err(|_| invalid())?,
+            args[3].parse().map_err(|_| invalid())?,
+            Path::new(&args[4]),
+            Path::new(&args[5]),
+        ),
         _ => Err(invalid()),
     }
 }

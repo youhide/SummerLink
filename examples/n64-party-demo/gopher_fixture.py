@@ -104,7 +104,7 @@ def proxy(link, hub, peer, role, stop):
     return lost, duplicate, reordered
 
 
-def bridge(conn, initial, peer, session, port):
+def bridge(conn, initial, peer, session, port, portable):
     offer = initial
     for tick in range(1, TICKS + 1):
         # The immutable offer first comes from the real N64 CPU.
@@ -138,6 +138,8 @@ def bridge(conn, initial, peer, session, port):
     write_packet(conn, packet(session, port, 4, TICKS, b""))
     if read_packet(conn, session, port) != (5, TICKS, final):
         raise RuntimeError("native terminal missing")
+    if portable:
+        peer.stdin.write(f"terminal {TICKS} {final.hex()}\n");peer.stdin.flush()
     return final.hex()
 
 
@@ -149,9 +151,11 @@ def main():
     parser.add_argument("session", type=lambda s: int(s, 16))
     parser.add_argument("output", type=Path)
     parser.add_argument("--encrypted", action="store_true")
+    parser.add_argument("--portable-peer",type=Path)
     args = parser.parse_args()
     gopher, peer_bin, rom_dir, out = (p.resolve() for p in
                                       (args.gopher, args.peer, args.rom_dir, args.output))
+    if args.portable_peer and not args.encrypted:raise ValueError("portable peer requires explicit encrypted mode")
     if not 0 < args.session < 2**64:
         raise ValueError("nonzero session required")
     out.mkdir(mode=0o700)
@@ -232,11 +236,13 @@ def main():
                 time.sleep(.1)
                 peers = []
                 for r in range(4):
-                    peers.append(spawn([peer_bin, "native-peer-encrypted" if args.encrypted else "native-peer", endpoint(addresses[r+1]),
-                                       endpoint(proxy_addresses[r]), out / f"role{r}.local"],
-                                       stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                       stderr=log(f"peer{r}.log"), text=True, bufsize=1))
-                runs = [pool.submit(bridge, sockets[r], initial[r], peers[r], args.session, p)
+                    if args.portable_peer:
+                        argv=[args.portable_peer.resolve(),out/f"role{r}.local",addresses[r+1][1],proxy_addresses[r][1]]
+                    else:
+                        argv=[peer_bin,"native-peer-encrypted" if args.encrypted else "native-peer",endpoint(addresses[r+1]),endpoint(proxy_addresses[r]),out/f"role{r}.local"]
+                    peers.append(spawn(argv,stdin=subprocess.PIPE,stdout=subprocess.PIPE,
+                                       stderr=log(f"peer{r}.log"),text=True,bufsize=1))
+                runs = [pool.submit(bridge, sockets[r], initial[r], peers[r], args.session, p,bool(args.portable_peer))
                         for r, p in enumerate(PORTS)]
                 results = [f.result(timeout=60) for f in runs]
                 if results != [EXPECTED]*4:

@@ -240,4 +240,26 @@ static void stadium_relay_mode(void){
     assert(cfg.stadium&&cfg.relay&&cfg.encrypted&&memcmp(cfg.secret,cfg.relay_secret,32)&&zero(s.config.secret,32));
     sl_secure_clear(&cfg,sizeof cfg);
 }
-int main(void){fields();aborts();subnet();fuzz();relay_mode();encrypted_mode();stadium_mode();stadium_relay_mode();puts("PASS");return 0;}
+static void party_mode(void){
+    sl_setup s;sl_runtime_config cfg;
+    sl_setup_init_party(&s,false,0);assert(s.field==SL_SETUP_ABORTED);
+    sl_setup_init_party(&s,true,0);
+    assert(line(&s,"DIRECT",1)==SL_SETUP_INVALID&&line(&s,"STADIUM",1)==SL_SETUP_INVALID);
+    for(unsigned pass=0;pass<2;pass++){
+        assert(line(&s,"PARTY",1+pass)==SL_SETUP_ADVANCE);
+        assert(line(&s,"Local WiFi",1+pass)==SL_SETUP_ADVANCE&&line(&s,"pass word!",1+pass)==SL_SETUP_ADVANCE);
+        assert(line(&s,"8.8.8.8",1+pass)==SL_SETUP_INVALID);
+        assert(line(&s,"192.168.20.42",1+pass)==SL_SETUP_ADVANCE);
+        assert(line(&s,"42464",1+pass)==SL_SETUP_ADVANCE&&line(&s,"42465",1+pass)==SL_SETUP_ADVANCE);
+        assert(line(&s,"4",1+pass)==SL_SETUP_INVALID&&line(&s,"3",1+pass)==SL_SETUP_ADVANCE);
+        assert(line(&s,"4",1+pass)==SL_SETUP_INVALID&&line(&s,"2",1+pass)==SL_SETUP_ADVANCE);
+        assert(line(&s,"3",1+pass)==SL_SETUP_INVALID&&line(&s,"14",1+pass)==SL_SETUP_INVALID);
+        assert(line(&s,"15",1+pass)==SL_SETUP_ADVANCE&&line(&s,"0123456789abcdef",1+pass)==SL_SETUP_ADVANCE);
+        assert(line(&s,fixture_key,1+pass)==SL_SETUP_ADVANCE&&!sl_setup_take(&s,&cfg));
+        if(pass==0)assert(line(&s,"RESTART",2)==SL_SETUP_RESTART&&s.party_enabled&&s.field==SL_SETUP_MODE&&zero(s.config.secret,32));
+    }
+    assert(line(&s,"START",2)==SL_SETUP_AUTHORIZED&&sl_setup_take(&s,&cfg));
+    assert(cfg.party&&cfg.encrypted&&!cfg.relay&&!cfg.stadium&&cfg.player==3&&cfg.party_port==2&&cfg.party_mask==15&&zero(s.config.secret,32));
+    sl_secure_clear(&cfg,sizeof cfg);puts("PARTY role/port/mask and explicit START passed");
+}
+int main(void){fields();aborts();subnet();fuzz();relay_mode();encrypted_mode();stadium_mode();stadium_relay_mode();party_mode();puts("PASS");return 0;}

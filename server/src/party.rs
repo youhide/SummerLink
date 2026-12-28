@@ -96,11 +96,18 @@ fn header(session: u64, kind: &str, role: usize, tick: u32, mask: u8) -> String 
 }
 impl Coordinator {
     pub fn new(party: Party, now: u64) -> Self {
+        Self::with_startup(party, now, TICK_TIMEOUT_MS)
+    }
+    /// Reviewed private-LAN clients need finite time to join Wi-Fi and authenticate.
+    pub fn private_start(party: Party, now: u64) -> Self {
+        Self::with_startup(party, now, 60_000)
+    }
+    fn with_startup(party: Party, now: u64, startup: u64) -> Self {
         Self {
             party,
             tick: 1,
             phase: Phase::Inputs,
-            deadline: now.saturating_add(TICK_TIMEOUT_MS),
+            deadline: now.saturating_add(startup),
             inputs: [None; 4],
             acks: 0,
         }

@@ -216,4 +216,53 @@ static void host(void) {
     printf("Successful read-only probe commands: %u; application messages: %u; mock FTDI packets: %u; stale host callbacks: %u\n",probe_commands,app_messages,ft_packets,stale_events);
     puts("Discard, short OUT, timeout and disconnect blocked without replay");
 }
-int main(void) { descriptors(); printf("Malformed/truncated descriptor cases rejected: %u\n",rejected); host(); puts("PASS"); return 0; }
+#ifdef SL_PARTY_HOST
+static void party_packet(sl_host *h,uint64_t now,const uint8_t wire[SL_PARTY_CART_WIRE]){
+    uint8_t packet[12+SL_PARTY_CART_WIRE]={'P','K','T','U',0,0,0,4+SL_PARTY_CART_WIRE,2,0,0,SL_PARTY_CART_WIRE};
+    memcpy(packet+12,wire,SL_PARTY_CART_WIRE);input(h,now,packet,sizeof packet);
+}
+static void party_host(void){
+    sl_host h;sl_host_init(&h);uint64_t now=0;
+    reset(&h,&now);probes(&h,&now);
+    assert(sl_host_prepare_party(&h,100,2,3,15)==SL_OK);
+    assert(sl_host_arm_party(&h,100,2,3,15)==SL_BAD);
+    uint8_t raw[SL_PARTY_CART_WIRE],out[SL_PARTY_CART_WIRE],first[4]={1,2,3,4};
+    assert(sl_party_cart_encode(raw,99,3,15,SL_PARTY_OFFER,1,first,4));
+    party_packet(&h,now,raw);assert(!sl_host_game_ready(&h));
+    assert(sl_party_cart_encode(raw,100,2,15,SL_PARTY_OFFER,1,first,4));
+    party_packet(&h,now,raw);assert(!sl_host_game_ready(&h));
+    assert(sl_party_cart_encode(raw,100,3,15,SL_PARTY_OFFER,1,first,4));
+    party_packet(&h,now,raw);party_packet(&h,now,raw);assert(sl_host_game_ready(&h));
+    assert(sl_host_arm_party(&h,100,2,3,15)==SL_OK);
+    assert(sl_host_take_party(&h,out)==SL_OK&&!memcmp(raw,out,sizeof raw));
+    assert(sl_host_take_party(&h,out)==SL_WAIT);
+    assert(sl_host_queue_app(&h,first,4)==SL_BAD);
+    uint8_t vector[16]={0};memcpy(vector+12,first,4);
+    assert(sl_party_cart_encode(raw,100,3,15,SL_PARTY_BUNDLE,1,vector,16));
+    assert(sl_host_queue_party(&h,raw)==SL_OK);
+    const uint8_t *wire;size_t n;uint64_t token;
+    assert(sl_host_next_out(&h,h.epoch,now,50,&token,&wire,&n)==SL_OK&&n==60&&!memcmp(wire,"CMDU",4)&&!memcmp(wire+12,raw,sizeof raw));
+    assert(sl_host_out_done(&h,h.epoch,token,now,true,n)==SL_OK&&h.awaiting_response);
+    assert(sl_host_next_out(&h,h.epoch,now,50,&token,&wire,&n)==SL_WAIT);
+    sl_party_game game;assert(sl_party_game_init(&game,15)&&sl_party_game_step(&game,1,vector));
+    uint8_t snap[28];sl_party_game_snapshot(&game,snap);
+    assert(sl_party_cart_encode(raw,100,3,15,SL_PARTY_RECEIPT,1,snap,28));
+    party_packet(&h,now,raw);party_packet(&h,now,raw);assert(!h.awaiting_response);
+    assert(sl_host_take_party(&h,out)==SL_OK&&!memcmp(raw,out,sizeof raw));
+    assert(sl_host_take_party(&h,out)==SL_WAIT);
+    /* Exactly one outstanding USB write; no blind retry on receipt timeout. */
+    assert(sl_party_cart_encode(raw,100,3,15,SL_PARTY_BUNDLE,2,vector,16));
+    assert(sl_host_queue_party(&h,raw)==SL_OK);
+    assert(sl_host_next_out(&h,h.epoch,now,50,&token,&wire,&n)==SL_OK);
+    assert(sl_host_out_done(&h,h.epoch,token,now,true,n)==SL_OK);
+    assert(sl_party_cart_encode(raw,100,3,15,SL_PARTY_RECEIPT,1,snap,28));
+    party_packet(&h,now,raw);assert(h.awaiting_response);
+    assert(sl_host_tick(&h,h.epoch,now+50)==SL_BAD&&h.state==SL_HOST_FAULT);
+    puts("PARTY FTDI mailbox, role/session validation, exact native receipt and timeout/no retry passed");
+}
+#endif
+int main(void) { descriptors(); printf("Malformed/truncated descriptor cases rejected: %u\n",rejected); host();
+#ifdef SL_PARTY_HOST
+ party_host();
+#endif
+ puts("PASS"); return 0; }

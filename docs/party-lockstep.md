@@ -25,8 +25,7 @@ modify that adapter's firmware or hardware paths.
 
 ## Owner-local protocol and bounds
 
-The separate `summerlink-party` executable is a loopback-only engineering
-fixture. The coordinator is an explicitly trusted room authority: it knows
+The original SLP1 mode of the separate `summerlink-party` executable is a loopback-only engineering fixture. The coordinator is an explicitly trusted room authority: it knows
 each distinct 256-bit role key, maps a sender's exact UDP endpoint to its
 role and port, authenticates every message, and signs outgoing bundles
 separately for each receiver. A compromised participant cannot use its own
@@ -159,11 +158,10 @@ documents newer libdragon IPL3 boot failures. The successful execution used
 Gopher64 and libdragon's upstream open-source IPL3, not a Nintendo boot image
 or any commercial game.
 
-**Remaining product gates:** the current ESP-IDF firmware still exposes only
-existing two-player profiles; the virtual bridge does not qualify physical
-PI/USB/SC64 behavior. Four-party device-side encrypted transport and separate
-owner provisioning, physical cartridge compatibility, human game pacing and
-board/electrical verification are distinct gates. No public deployment or
+**Remaining product gates:** the virtual bridge does not qualify physical
+PI/USB/SC64 behavior. Physical cartridge compatibility, human game pacing and
+board/electrical verification remain distinct gates. See the opt-in firmware
+profile below. No public deployment or
 hardware activation is implemented here. Every commercial game needs its
 own verified adapter; the number of original controller ports alone does
 not establish deterministic four-player retail compatibility.
@@ -228,10 +226,8 @@ the same native state and history digest as SLP1 despite 127 packet drops,
 exercise forged ciphertext and reject old handshake/session/role records
 without consuming a fresh receive counter. No physical private NIC was
 available in the test environment: the real process tests remain
-loopback, and private subnet/bind checking is synthetic. A device-side
-SLP2 implementation, ESP-IDF integration and validated physical SC64
-envelope are still required before the four-player hardware profile can
-be enabled. Global community matchmaking/relay deployment and independent
+loopback, and private subnet/bind checking is synthetic. A validated physical SC64 envelope and board qualification are still
+required before any four-player hardware profile can be used. Global community matchmaking/relay deployment and independent
 security review remain separate gates.
 
 ### Portable embedded client codec
@@ -258,5 +254,105 @@ ciphertext tags. The C client rejects replayed and invalid records without
 advancing game state. The C codec and its game consumer also cross-compile
 to ESP32-S3 object code with official Espressif GCC 14.2.0; this is not a
 linked ESP-IDF firmware, a physical network test or a device qualification.
-A separately gated ESP-IDF SLP4 mailbox/provisioning/transport profile still
-needs integration. No existing two-player firmware profile changes.
+The separately gated PARTY profile integrates this codec without changing
+the existing two-player firmware paths.
+
+
+## Dedicated PARTY engineering firmware
+
+The opt-in ESP32-S3 profile compiles the bounded SLP4 mailbox and the same
+portable C SLP2 bridge into an independent network task. Default USB and
+network activation remain disabled; PARTY is mutually exclusive with relay
+and Stadium modes. Local runtime setup requires an explicit PARTY selection,
+private IPv4 peer endpoint, unique participant role and owned controller
+port, active-port mask, fresh session and independent 256-bit role secret.
+The firmware requires manual START before initializing USB or Wi-Fi;
+read-only SC64 identification and an authenticated coordinator are required
+before the mailbox is armed. Existing hardware gates remain unchanged. No
+secret is echoed, compiled or persisted. It validates the directly connected private subnet
+throughout the session. One SLP4 local input is frozen per logical tick;
+only a matching native receipt can acknowledge the authenticated complete
+vector. On ambiguous cartridge dispatch, missing progress, invalid state,
+interface change, disconnect or a local Control-C/Control-D abort, it
+stops rather than blindly replay a write. A fresh session is required after abort or completion.
+
+The initial engineering profile targets the original 32-tick demo, not
+arbitrary retail games. The network supports 2–4 independently owned ports;
+the current original N64 virtual fixture exercises exactly four.
+
+### Owner-local room preparation
+
+For a reviewed owner-private staging network only, keep all configuration
+outside Git in a mode-0700 directory. Create a mode-0600 member file with
+one line per role, in role order, using the format
+`PEER_PRIVATE_IP:PORT OWNED_PORT wifi-filename`. Controller ports are zero
+based. Each Wi-Fi filename is a plain token such as `wifi-0`, referencing
+a mode-0600 sibling file containing exactly the SSID and WPA2 passphrase on
+two lines. Do not put real credentials into shell arguments or logs.
+
+```sh
+cargo build --manifest-path server/Cargo.toml --locked --bin summerlink-party
+server/target/debug/summerlink-party prepare-encrypted-room \
+  PRIVATE_HOST_IP:PORT PREFIX OWNER_MEMBERS_FILE NEW_PRIVATE_DIRECTORY
+```
+
+Use the actual reviewed private address and numeric subnet prefix; the
+command rejects invalid endpoints, duplicate controller ownership, insecure
+file modes, and an existing destination. It creates a fresh room session
+and role keys, a private `region/host.local` configuration, and independent
+`player-N/peer.local` and `player-N/uart.local` files. Only a complete
+generation has a `READY` receipt; do not use partial output. Give each
+authorized participant only its own role file through a secure local path.
+The host owner keeps the host file private. The UART content deliberately
+omits START; never send it automatically to an unqualified device.
+
+The private coordinator command is
+`summerlink-party host-encrypted-lan PRIVATE_HOST_IP:PORT INTERFACE region/host.local`.
+It binds only an exact verified private address with same-subnet peers;
+initial admission is bounded to 60 seconds, after which live progress is
+bounded to five seconds. Ordinary loopback fixtures retain their shorter
+initial deadline. This operation has not been tested on an actual private
+network interface. No public service or Internet deployment is enabled.
+
+### Verified software acceptance
+
+The official ESP-IDF v5.4.2 / Xtensa GCC 14.2.0 PARTY image built at
+843,808 bytes, with an 8192-byte main-task stack allowance and the PARTY
+bridge, host mailbox and Mbed TLS GCM symbols linked. It contains no
+player-specific credentials. The source-only build commands and remaining
+qualification gates are in [Getting Started](getting-started.md).
+
+Four separate native N64 emulator processes were connected to four
+independent Mbed TLS C peers via the original virtual SC64 stream.
+The C peers used the actual PARTY-compiled FTDI host parser, read-only
+identity sequence and CMDU dispatcher through a mock USB boundary. The
+native receivers emitted all 128 real matching receipts. A sanitizer-enabled
+repeat completed with 126 dropped, 223 duplicated and 181 reordered UDP
+deliveries; the native terminal state and history matched the earlier
+SLP1 and SLP2 results. No commercial ROM, hardware, device connection,
+or private NIC was involved. Mock FTDI transport is not physical USB
+qualification.
+
+To reproduce this original virtual acceptance, provide the official
+libdragon and Gopher64 paths already described above, and the host-built
+official Mbed TLS include and library paths:
+
+```sh
+cc -std=c11 -Wall -Wextra -Werror -pedantic -O2 -Isrc -Itests \
+  -DSL_PARTY_HOST=1 -DSL_TEST_MBEDTLS -I"$MBEDTLS_INCLUDE" \
+  src/party_bridge.c src/party_secure.c src/party_game.c src/provision.c \
+  src/summerlink.c src/session.c src/host.c src/crypto_mbedtls.c \
+  src/crypto_gcm_mbedtls.c examples/n64-party-demo/portable_peer.c \
+  "$MBEDTLS_LIB" -o /private/path/portable-peer
+PARTY_ENCRYPTED=1 PARTY_PORTABLE_PEER=/private/path/portable-peer \
+  N64_INST=/path/to/libdragon GOPHER64=/path/to/gopher64 \
+  sh scripts/test-party-gopher.sh /private/path/new-party-run
+cargo test --manifest-path server/Cargo.toml --locked --test party_provision_process
+```
+
+The generated UART files are exercised by the actual portable C parser,
+including distinct role keys, fresh room generation, ownership and
+permissions, and absence of START. All portable C normal/sanitized checks and 60 Rust tests across 32 suites
+passed. The default-disabled (204,960 bytes) and encrypted Stadium relay
+(855,328 bytes) configurations were rebuilt without PARTY bridge symbols;
+the Stadium bridge symbol remains present in its own profile. No boards are qualified or firmware binaries released.

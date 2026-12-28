@@ -53,4 +53,13 @@ config SUMMERLINK_ENABLE_STADIUM_RELAY
         directly connected private regional endpoint. SLE1 protects menu
         input, heartbeat, action and terminal records end to end. No public
         listener or direct/ordinary relay fallback. USB START remains local.
+config SUMMERLINK_ENABLE_PARTY
+    bool "Enable separate original four-port PARTY engineering profile"
+    depends on SUMMERLINK_ENABLE_LAN && !SUMMERLINK_ENABLE_RELAY && !SUMMERLINK_ENABLE_STADIUM_SEMANTIC
+    default n
+    help
+        Explicit SLP2 encrypted trusted private coordinator and SLP4 original
+        cartridge mailbox. Local UART0 PARTY role, port, mask, session and
+        independent role key; mandatory manual START. Board USB/VBUS and
+        physical cartridge activation remain unqualified. No legacy fallback.
 endmenu

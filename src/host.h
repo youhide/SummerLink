@@ -3,6 +3,9 @@
 #include "session.h"
 #include "stadium_phase.h"
 #include "stadium_terminal.h"
+#ifdef SL_PARTY_HOST
+#include "party_bridge.h"
+#endif
 
 typedef struct {
     uint8_t configuration, interface_number, bulk_in, bulk_out;
@@ -37,6 +40,12 @@ typedef struct {
     uint8_t semantic_count,semantic_head;
     uint8_t semantic_packet[2][SL_ACTION_SIZE];
     size_t semantic_length[2];
+#ifdef SL_PARTY_HOST
+    bool party_prepared,party_enabled,party_tx_pending;
+    uint8_t party_port,party_mask,party_head,party_count,party_tx_kind;
+    uint32_t party_tx_tick;
+    uint8_t party_packets[2][SL_PARTY_CART_WIRE],party_tx[SL_PARTY_CART_WIRE];
+#endif
 } sl_host;
 void sl_host_init(sl_host *);
 /* The caller has already enumerated a Full Speed device and obtained descriptors.
@@ -61,5 +70,11 @@ sl_result sl_host_enable_semantic(sl_host *);
 sl_result sl_host_take_semantic(sl_host *,uint8_t *,size_t *);
 sl_result sl_host_take_input(sl_host *,uint8_t out[SL_UDP_MAX],size_t *);
 sl_result sl_host_queue_app(sl_host *,const uint8_t *,size_t);
+#ifdef SL_PARTY_HOST
+sl_result sl_host_prepare_party(sl_host *,uint64_t session,uint8_t datatype,unsigned port,unsigned mask);
+sl_result sl_host_arm_party(sl_host *,uint64_t session,uint8_t datatype,unsigned port,unsigned mask);
+sl_result sl_host_take_party(sl_host *,uint8_t out[SL_PARTY_CART_WIRE]);
+sl_result sl_host_queue_party(sl_host *,const uint8_t packet[SL_PARTY_CART_WIRE]);
+#endif
 void sl_host_detach(sl_host *);
 #endif

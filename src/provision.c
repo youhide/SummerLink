@@ -21,6 +21,11 @@ void sl_setup_init_features(sl_setup *s,bool lan,bool relay_enabled,bool encrypt
     if(UINT64_MAX-now<SETUP_LIMIT_MS)sl_setup_cancel(s);
     else s->deadline=now+SETUP_LIMIT_MS;
 }
+void sl_setup_init_party(sl_setup *s,bool lan,uint64_t now){
+    sl_setup_init_features(s,lan,false,false,now);
+    if(!lan){sl_setup_cancel(s);return;}
+    if(s->field!=SL_SETUP_ABORTED){s->party_enabled=true;s->field=SL_SETUP_MODE;}
+}
 void sl_setup_init_stadium(sl_setup *s,bool lan,uint64_t now){
     sl_setup_init_features(s,lan,false,false,now);
     if(!lan){sl_setup_cancel(s);return;}
@@ -125,7 +130,9 @@ static sl_setup_event finish(sl_setup *s,uint64_t now) {
     bool ok=false;sl_setup_field next=s->field;
     switch(s->field) {
     case SL_SETUP_MODE:
-        if(s->stadium_relay_enabled){
+        if(s->party_enabled){
+            if(s->used==5&&!memcmp(s->line,"PARTY",5)){s->config.party=s->config.encrypted=true;ok=true;}
+        }else if(s->stadium_relay_enabled){
             if(s->used==13&&!memcmp(s->line,"STADIUM_RELAY",13)){s->config.stadium=s->config.relay=s->config.encrypted=true;ok=true;}
         }else if(s->stadium_enabled){
             if(s->used==7&&!memcmp(s->line,"STADIUM",7)){s->config.stadium=true;ok=true;}
@@ -153,9 +160,25 @@ static sl_setup_event finish(sl_setup *s,uint64_t now) {
     case SL_SETUP_PEER_PORT:
         ok=parse_port(s->line,s->used,&s->config.peer_port);next=SL_SETUP_PLAYER;break;
     case SL_SETUP_PLAYER:
-        ok=s->used==1 && (s->line[0]=='0'||s->line[0]=='1');
+        ok=s->used==1 && s->line[0]>='0' && s->line[0]<=(s->config.party?'3':'1');
         if(ok)s->config.player=(uint8_t)(s->line[0]-'0');
+        next=s->config.party?SL_SETUP_PARTY_PORT:SL_SETUP_SESSION;break;
+    case SL_SETUP_PARTY_PORT:
+        ok=s->config.party&&s->used==1&&s->line[0]>='0'&&s->line[0]<='3';
+        if(ok)s->config.party_port=(uint8_t)(s->line[0]-'0');
+        next=SL_SETUP_PARTY_MASK;break;
+    case SL_SETUP_PARTY_MASK:{
+        unsigned mask=0;
+        ok=s->config.party&&s->used>=1&&s->used<=2;
+        for(size_t i=0;i<s->used&&ok;i++){
+            if(s->line[i]<'0'||s->line[i]>'9')ok=false;
+            else mask=mask*10+(unsigned)(s->line[i]-'0');
+        }
+        unsigned count=0;for(unsigned i=0;i<4;i++)count+=(mask>>i)&1u;
+        ok=ok&&mask<=15&&count>=2&&s->config.player<count&&(mask&(1u<<s->config.party_port));
+        if(ok)s->config.party_mask=(uint8_t)mask;
         next=SL_SETUP_SESSION;break;
+    }
     case SL_SETUP_SESSION:
         ok=parse_session(s->line,s->used,&s->config.session);next=SL_SETUP_SECRET;break;
     case SL_SETUP_SECRET:
@@ -180,7 +203,8 @@ static sl_setup_event finish(sl_setup *s,uint64_t now) {
         }
         if(s->used==7&&!memcmp(s->line,"RESTART",7)) {
             bool lan=s->lan,relay_enabled=s->relay_enabled,encrypted_enabled=s->encrypted_enabled;
-            if(s->stadium_relay_enabled)sl_setup_init_stadium_relay(s,lan,now);
+            if(s->party_enabled)sl_setup_init_party(s,lan,now);
+            else if(s->stadium_relay_enabled)sl_setup_init_stadium_relay(s,lan,now);
             else if(s->stadium_enabled)sl_setup_init_stadium(s,lan,now);
             else sl_setup_init_features(s,lan,relay_enabled,encrypted_enabled,now);
             return SL_SETUP_RESTART;

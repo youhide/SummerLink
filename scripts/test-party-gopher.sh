@@ -33,4 +33,8 @@ case "${PARTY_ENCRYPTED:-0}" in
     1) set -- --encrypted;;
     *) echo 'PARTY_ENCRYPTED must be 0 or 1' >&2; exit 1;;
 esac
+if [ -n "${PARTY_PORTABLE_PEER:-}" ]; then
+    [ "${PARTY_ENCRYPTED:-0}" = 1 ] || { echo 'A portable C bridge requires PARTY_ENCRYPTED=1' >&2; exit 1; }
+    set -- "$@" --portable-peer "$PARTY_PORTABLE_PEER"
+fi
 python3 examples/n64-party-demo/gopher_fixture.py "$emulator" "$root/server/target/debug/summerlink-party" "$output/roms" "$session" "$output/acceptance" "$@"

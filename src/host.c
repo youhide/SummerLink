@@ -37,6 +37,10 @@ sl_result sl_usb_describe(const uint8_t *d,size_t dn,const uint8_t *c,size_t cn,
 
 static sl_result fault(sl_host *h) {
     sl_timeout(&h->stream); sl_hs_disconnect(&h->handshake); sl_app_disconnect(&h->app);
+#ifdef SL_PARTY_HOST
+    h->party_prepared=h->party_enabled=h->party_tx_pending=false;
+    h->party_count=h->party_head=h->party_tx_kind=0;
+#endif
     h->out_pending=h->awaiting_response=false; h->input_pending=false; h->semantic_count=h->semantic_head=0; h->semantic_enabled=h->semantic_started=false; h->game_enabled=h->game_prepared=h->game_ready=false; h->state=SL_HOST_FAULT; return SL_BAD;
 }
 static sl_result active_epoch(sl_host *h,uint64_t epoch) {
@@ -93,6 +97,18 @@ sl_result sl_host_next_out(sl_host *h,uint64_t epoch,uint64_t now,uint32_t timeo
         if(r!=SL_OK) return fault(h);
         h->out_len=12;
     } else if(h->state==SL_HOST_APP) {
+#ifdef SL_PARTY_HOST
+        if(h->party_enabled){
+            if(!h->party_tx_pending)return SL_WAIT;
+            unsigned kind;uint32_t tick;const uint8_t *payload;
+            if(!sl_party_cart_decode(h->party_tx,SL_PARTY_CART_WIRE,h->app.session,h->party_port,h->party_mask,&kind,&tick,&payload))return fault(h);
+            h->party_tx_kind=(uint8_t)kind;h->party_tx_tick=tick;
+            memcpy(h->out,"CMDU",4);be32(h->out+4,h->datatype);be32(h->out+8,SL_PARTY_CART_WIRE);
+            memcpy(h->out+12,h->party_tx,SL_PARTY_CART_WIRE);h->out_len=12+SL_PARTY_CART_WIRE;
+            h->party_tx_pending=false;
+        }else
+#endif
+        {
         if(h->app.status==SL_APP_IDLE) return SL_WAIT;
         const uint8_t *p; size_t n;
         /* Only first dispatch: SC64 USB_WRITE has no correlated completion,
@@ -102,6 +118,7 @@ sl_result sl_host_next_out(sl_host *h,uint64_t epoch,uint64_t now,uint32_t timeo
         if(r!=SL_OK) return fault(h);
         memcpy(h->out,"CMDU",4); be32(h->out+4,h->datatype); be32(h->out+8,(uint32_t)n);
         memcpy(h->out+12,p,n); h->out_len=12+n;
+        }
     } else return SL_WAIT;
     h->deadline=now+timeout; h->out_pending=h->awaiting_response=true;
     *token=++h->out_token; *data=h->out; *len=h->out_len;
@@ -126,6 +143,29 @@ static bool frame(void *ctx,sl_kind k,uint8_t id,const uint8_t *p,size_t n) {
     }
     if(id=='G') return false; /* Uncorrelated discard: fail closed. */
     if(id!='U') return true;
+#ifdef SL_PARTY_HOST
+    if(h->party_prepared&&(h->state==SL_HOST_READ_ONLY||h->party_enabled)&&n>=4&&p[0]==h->datatype){
+        unsigned kind;uint32_t tick;const uint8_t *payload;
+        if(!sl_party_cart_decode(p+4,n-4,h->prepared_session,h->party_port,h->party_mask,&kind,&tick,&payload))
+            return h->state==SL_HOST_READ_ONLY; /* never arm from malformed/legacy traffic */
+        if(kind!=SL_PARTY_OFFER&&kind!=SL_PARTY_RECEIPT&&kind!=SL_PARTY_TERMINAL)return false;
+        if(h->state==SL_HOST_READ_ONLY){if(kind!=SL_PARTY_OFFER||tick!=1)return true;h->game_ready=true;}
+        else if(kind==SL_PARTY_RECEIPT||kind==SL_PARTY_TERMINAL) {
+            /* Only the exact outstanding bundle/end receipt may release the
+             * physical USB dispatch. No blind write replay on timeout. */
+            unsigned expected=h->party_tx_kind==SL_PARTY_BUNDLE?SL_PARTY_RECEIPT:SL_PARTY_TERMINAL;
+            if(h->awaiting_response&&kind==expected&&tick==h->party_tx_tick)h->awaiting_response=false;
+        }
+        for(unsigned i=0;i<h->party_count;i++){
+            unsigned pos=(h->party_head+i)%2;
+            if(!memcmp(h->party_packets[pos],p+4,SL_PARTY_CART_WIRE))return true;
+        }
+        if(h->party_count>=2)return false;
+        unsigned pos=(h->party_head+h->party_count)%2;
+        memcpy(h->party_packets[pos],p+4,SL_PARTY_CART_WIRE);h->party_count++;return true;
+    }
+#endif
+
     if(h->state==SL_HOST_READ_ONLY && h->game_prepared && p[0]==h->datatype && n>=8 && !memcmp(p+4,SL_INPUT_MAGIC,4)) {
         sl_input_packet packet;
         if(sl_decode_inputs(h->prepared_session,h->local_player,p+4,n-4,&packet)==SL_OK &&
@@ -215,8 +255,38 @@ sl_result sl_host_take_input(sl_host *h,uint8_t out[SL_UDP_MAX],size_t *len) {
     return SL_OK;
 }
 sl_result sl_host_queue_app(sl_host *h,const uint8_t *p,size_t n) {
+#ifdef SL_PARTY_HOST
+    if(h->party_enabled)return SL_BAD;
+#endif
     if(h->state!=SL_HOST_APP) return SL_BAD;
     if(h->out_pending || h->awaiting_response) return SL_WAIT;
     return sl_app_begin(&h->app,p,n);
 }
+#ifdef SL_PARTY_HOST
+sl_result sl_host_prepare_party(sl_host *h,uint64_t session,uint8_t datatype,unsigned port,unsigned mask){
+    uint8_t check[SL_PARTY_CART_WIRE],input[4]={0};
+    if(h->state!=SL_HOST_READ_ONLY||h->out_pending||h->awaiting_response||h->game_prepared||session==h->app.session||
+       !sl_party_cart_encode(check,session,port,mask,SL_PARTY_OFFER,1,input,sizeof input))return SL_BAD;
+    h->party_prepared=h->game_prepared=true;h->prepared_session=session;h->datatype=datatype;
+    h->party_port=(uint8_t)port;h->party_mask=(uint8_t)mask;return SL_OK;
+}
+sl_result sl_host_arm_party(sl_host *h,uint64_t session,uint8_t datatype,unsigned port,unsigned mask){
+    if(!h->party_prepared||!sl_host_game_ready(h)||session!=h->prepared_session||datatype!=h->datatype||port!=h->party_port||mask!=h->party_mask)return SL_BAD;
+    sl_result r=sl_host_arm_app(h,session,datatype);if(r==SL_OK)h->party_enabled=true;return r;
+}
+sl_result sl_host_take_party(sl_host *h,uint8_t out[SL_PARTY_CART_WIRE]){
+    if(h->state!=SL_HOST_APP||!h->party_enabled)return SL_BAD;
+    if(!h->party_count)return SL_WAIT;
+    memcpy(out,h->party_packets[h->party_head],SL_PARTY_CART_WIRE);
+    h->party_head=(uint8_t)((h->party_head+1)%2);h->party_count--;return SL_OK;
+}
+sl_result sl_host_queue_party(sl_host *h,const uint8_t packet[SL_PARTY_CART_WIRE]){
+    if(h->state!=SL_HOST_APP||!h->party_enabled)return SL_BAD;
+    if(h->out_pending||h->awaiting_response||h->party_tx_pending)return SL_WAIT;
+    unsigned kind;uint32_t tick;const uint8_t *payload;
+    if(!sl_party_cart_decode(packet,SL_PARTY_CART_WIRE,h->app.session,h->party_port,h->party_mask,&kind,&tick,&payload)||
+       (kind!=SL_PARTY_BUNDLE&&kind!=SL_PARTY_END))return SL_BAD;
+    memcpy(h->party_tx,packet,SL_PARTY_CART_WIRE);h->party_tx_pending=true;return SL_OK;
+}
+#endif
 void sl_host_detach(sl_host *h) { (void)fault(h); h->state=SL_HOST_OFFLINE; }

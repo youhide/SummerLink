@@ -18,6 +18,8 @@ test:
 	$(BUILD)/session-test
 	$(CC) $(CFLAGS) -Isrc src/summerlink.c src/session.c src/host.c tests/host_test.c -o $(BUILD)/host-test
 	$(BUILD)/host-test
+	$(CC) $(CFLAGS) -DSL_PARTY_HOST=1 -Isrc src/summerlink.c src/session.c src/host.c src/party_bridge.c src/party_secure.c src/party_game.c src/provision.c tests/host_test.c -o $(BUILD)/party-host-test
+	$(BUILD)/party-host-test
 	$(CC) $(CFLAGS) -Isrc src/summerlink.c src/session.c src/host.c src/game.c src/lan.c src/provision.c src/auth.c tests/crypto_openssl.c tests/game_test.c $(CRYPTO_LIBS) -o $(BUILD)/game-test
 	$(BUILD)/game-test
 	$(CC) $(CFLAGS) -Isrc src/summerlink.c src/lan.c tests/lan_test.c -o $(BUILD)/lan-test
@@ -64,6 +66,8 @@ sanitize:
 	$(BUILD)/session-sanitize
 	$(CC) $(CFLAGS) $(SANITIZE) -Isrc src/summerlink.c src/session.c src/host.c tests/host_test.c -o $(BUILD)/host-sanitize
 	$(BUILD)/host-sanitize
+	$(CC) $(CFLAGS) $(SANITIZE) -DSL_PARTY_HOST=1 -Isrc src/summerlink.c src/session.c src/host.c src/party_bridge.c src/party_secure.c src/party_game.c src/provision.c tests/host_test.c -o $(BUILD)/party-host-sanitize
+	$(BUILD)/party-host-sanitize
 	$(CC) $(CFLAGS) $(SANITIZE) -Isrc src/summerlink.c src/session.c src/host.c src/game.c src/lan.c src/provision.c src/auth.c tests/crypto_openssl.c tests/game_test.c $(CRYPTO_LIBS) -o $(BUILD)/game-sanitize
 	$(BUILD)/game-sanitize
 	$(CC) $(CFLAGS) $(SANITIZE) -Isrc src/summerlink.c src/lan.c tests/lan_test.c -o $(BUILD)/lan-sanitize
