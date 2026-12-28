@@ -372,11 +372,6 @@ pub fn prepare_stadium_room(
         WifiFields::parse(&read_private(wifi_files[1], owner, 128)?).map_err(err)?,
     ];
     let bundle = build_stadium_room(endpoint, wifi, || random().ok()).map_err(err)?;
-    let make = |path: &Path| fs::DirBuilder::new().mode(0o700).create(path);
-    make(&dest)?;
-    for name in ["region", "player-0", "player-1"] {
-        make(&dest.join(name))?;
-    }
     let files = [
         (dest.join("region/rooms.local"), bundle.region.as_str()),
         (dest.join("player-0/role.local"), bundle.roles[0].as_str()),
@@ -384,17 +379,35 @@ pub fn prepare_stadium_room(
         (dest.join("player-0/uart.local"), bundle.uart[0].as_str()),
         (dest.join("player-1/uart.local"), bundle.uart[1].as_str()),
     ];
+    publish_private_bundle(
+        &dest,
+        &["region", "player-0", "player-1"],
+        files,
+        &bundle.ready,
+    )
+}
+fn publish_private_bundle<'a>(
+    dest: &Path,
+    dirs: &[&str],
+    files: impl IntoIterator<Item = (PathBuf, &'a str)>,
+    receipt: &str,
+) -> io::Result<()> {
+    let make = |path: &Path| fs::DirBuilder::new().mode(0o700).create(path);
+    make(dest)?;
+    for name in dirs {
+        make(&dest.join(name))?;
+    }
     for (path, contents) in files {
         let staged = stage_private_file(&path, contents)?;
         fs::hard_link(&staged.path, &path)?;
     }
-    for name in ["region", "player-0", "player-1"] {
+    for name in dirs {
         File::open(dest.join(name))?.sync_all()?;
     }
     let ready = dest.join("READY");
-    let staged = stage_private_file(&ready, &bundle.ready)?;
+    let staged = stage_private_file(&ready, receipt)?;
     fs::hard_link(&staged.path, &ready)?;
-    let synced = File::open(&dest)
+    let synced = File::open(dest)
         .and_then(|f| f.sync_all())
         .and_then(|_| File::open(dest.parent().ok_or_else(invalid)?))
         .and_then(|f| f.sync_all());
@@ -404,6 +417,56 @@ pub fn prepare_stadium_room(
     }
     Ok(())
 }
+/// Generate catalog and separate node/reader credentials from explicitly
+/// owner-authored metadata. No registration or network action is performed.
+pub fn prepare_owner_catalog(metadata: &Path, output: &Path) -> io::Result<()> {
+    use summerlink_directory::{
+        discovery::{valid_profile, Scope},
+        token, Directory, MAX_NODES,
+    };
+    let dest = new_output(output)?;
+    let (_, owner) = private_directory(dest.parent().ok_or_else(invalid)?)?;
+    let input = read_private(metadata, owner, 1024_usize)?;
+    let reader = random::<32>()?;
+    let mut check = Directory::owner(Scope::Loopback, reader).ok_or_else(invalid)?;
+    let mut config = format!("reader {}\n", hex(&reader));
+    let mut receipt = "SUMMERLINK-OWNER-CATALOG-1\n".to_string();
+    let mut files = vec![(dest.join("reader.key"), format!("{}\n", hex(&reader)))];
+    let mut count = 0;
+    for line in input.lines() {
+        let f: Vec<_> = line.split(' ').collect();
+        if f.len() != 3
+            || !token(f[0], 16)
+            || !token(f[1], 16)
+            || !valid_profile(f[2])
+            || count >= MAX_NODES
+        {
+            return Err(invalid());
+        }
+        let key = random::<32>()?;
+        if !check.provision_owner(f[0], f[1], f[2], key) {
+            return Err(invalid());
+        }
+        config.push_str(&format!("node {} {} {} {}\n", f[0], f[1], f[2], hex(&key)));
+        receipt.push_str(&format!("node {} {} {}\n", f[0], f[1], f[2]));
+        files.push((
+            dest.join("nodes").join(format!("{}.key", f[0])),
+            format!("{}\n", hex(&key)),
+        ));
+        count += 1;
+    }
+    if count == 0 {
+        return Err(invalid());
+    }
+    files.push((dest.join("catalog.local"), config));
+    publish_private_bundle(
+        &dest,
+        &["nodes"],
+        files.iter().map(|(p, s)| (p.clone(), s.as_str())),
+        &receipt,
+    )
+}
+
 pub fn check_stadium_room(path: &Path) -> io::Result<()> {
     use summerlink_directory::pair::{verify_stadium_room, StadiumRoomBundle};
     if !fs::symlink_metadata(path)?.is_dir() {

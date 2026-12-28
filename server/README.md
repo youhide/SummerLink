@@ -9,7 +9,7 @@ The open/community hosting architecture separates **discovery**, **regional rend
 | Direct peers | Input-only synchronized game execution | Authenticated LAN path implemented |
 | Relay | Forward authorized session datagrams between two fixed endpoints | Local prototype implemented; encrypted Internet transport and fallback selection planned |
 
-A future official catalog could list independent operators without becoming a mandatory control point. Players should be able to select an operator directly. Managed official hosting, donations and sponsorship are possibilities, not services available today.
+An explicit [authenticated owner-only discovery path](discovery.md#authenticated-owner-private-stadium-discovery-sld2) now stages pre-enrolled Stadium nodes in loopback or a reviewed exact private interface, with measured selection and selected-node room preparation. It remains separate from any public service. A future official catalog could list independent operators without becoming a mandatory control point. Players should be able to select an operator directly. Managed official hosting, donations and sponsorship are possibilities, not services available today.
 
 ## Local directory
 

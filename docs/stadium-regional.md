@@ -99,11 +99,16 @@ Ordinary SLB2 encrypted and SLB1 direct records cannot substitute for
 SLB3. Source-only local tests require no physical network interface or
 cartridge.
 
-The existing community directory and ordinary local broker remain separate.
-This owner-provisioned encrypted path does not advertise rooms, credentials
-or unmeasured player availability. Public discovery/admission and Internet
-operation require reviewed regional identity, invitation/key distribution,
-NAT/abuse policy, independent security review and actual physical tests.
+The optional [authenticated owner-private discovery](../server/discovery.md#authenticated-owner-private-stadium-discovery-sld2)
+now lists pre-enrolled Stadium services and measures reachability at their
+observed endpoints. It may prepare a local room bundle for an explicitly
+selected live Stadium node on a verified private interface. The operator
+still loads the generated room config separately. The directory never
+lists rooms, credentials, game availability or player counts, and the
+ordinary local broker remains separate. Public discovery/admission and
+Internet operation still require reviewed identities, invitation/key
+distribution, NAT/abuse policy, independent security review and physical
+tests.
 
 ## Verified evidence
 
