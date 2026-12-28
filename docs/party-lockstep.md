@@ -95,13 +95,75 @@ without mutating the published state. The C module compiles as a
 freestanding big-endian MIPS III/O32 object targeting VR4300 with GNU GCC
 14.2.0; this is **not** a bootable N64 image or a hardware execution test.
 
-The portable C state module provides an original cartridge-side integration
-starting point, independent of any commercial ROM. The next integration
-requires a separately reviewed four-port USB/SC64 envelope, native firmware
-provisioning/authentication for the profile, and an actual original
-homebrew adapter tested in an emulator. The current ESP-IDF firmware
-continues to expose only its existing two-player profiles; the electrical,
-manual START, physical/private-NIC and public service gates remain
-unchanged. Every commercial game needs its own validated adapter;
-Nintendo 64's four controller ports alone do not guarantee that an
-arbitrary game can synchronize four distinct online machines.
+## Original N64 homebrew and virtual SummerCart64 acceptance
+
+The original [four-controller demo](../examples/n64-party-demo/main.c)
+has two explicit **emulator-only** source build modes:
+
+- `PARTY_SELFTEST=1`: autonomous synthetic native input vectors; no
+  cartridge USB access. Each of four independently booted original role ROMs
+  produced the same 28-byte native state after 32 ticks.
+- `PARTY_GOPHER_USB=1`: requires an explicitly agreed fresh session; the
+  original game sends its local controller-port sample through the emulator's
+  virtual SummerCart64, consumes only a complete vector, and returns its
+  actual C game state before the SLP1 peer sends the network ACK.
+  The 48-byte SLP4 virtual envelope binds the session, port, mask, logical
+  tick, message kind and canonical padding. It is a separate virtual
+  cartridge profile, not a substitute for an authenticated network layer.
+
+The [Gopher64 v1.2.8](https://github.com/gopher64/gopher64/releases/tag/v1.2.8)
+official unmodified Linux emulator provides a virtual SC64 USB development
+stream through `GOPHER64_USB_BIND` (see its
+[official transport implementation](https://github.com/gopher64/gopher64/blob/v1.2.8/src/ui/usb.rs)).
+The fixture generates fresh isolated configs, explicitly enables virtual USB,
+binds each emulated adapter to its own **loopback** TCP endpoint, and never
+uses a device or an externally exposed listener. Four independent original
+N64 ROM processes connect via those virtual adapters to four independent
+authenticated SLP1 UDP peers and a trusted loopback coordinator. A separate
+fault proxy per peer injects loss, duplication and reordering. The game
+provides deterministic synthetic controller samples, not human input.
+
+A verified run delivered 32 actual native C state receipts from each of four
+N64 CPUs (128 total), with role-to-port mapping 2,0,3,1. All four emulator
+ISViewer terminal traces and the independent Rust peers agreed:
+```text
+native state: 00000020026603fb000a03e50078000b00c300f5000b01a100d1000a
+history digest: b1890fe42f5cf1e5499a756355073986514ec249163f9c879a536a4b9908fbfc
+UDP drops: 129; duplicates: 229; reordered: 181
+```
+Fault totals depend on process scheduling. A separate portable C receipt
+fixture corrupts one role's second native state receipt and proves the host
+cannot finish the room; a receipt must match before an authenticated network
+ACK is emitted.
+
+To reproduce with the pinned official libdragon SDK/source commit
+[`e356bf3f56f7afbf7e5246329562f145965cfdfc`](https://github.com/DragonMinded/libdragon/tree/e356bf3f56f7afbf7e5246329562f145965cfdfc)
+and its MIPS64 GCC 16.2.0 package (SHA-256
+`fac8e6572493a66468b7d45df41b042f90b1a630ec96aa218bd5fb1f320a0a4d`),
+activate `N64_INST` and point `GOPHER64` at the exact official Linux binary
+(the script verifies its release SHA-256). A Linux SDL offscreen backend and
+software Vulkan implementation are sufficient; no display or physical device
+is required. Then run:
+
+```sh
+N64_INST=/path/to/libdragon GOPHER64=/path/to/gopher64 \
+  sh scripts/test-party-gopher.sh /private/path/new-party-run
+cargo test --manifest-path server/Cargo.toml --locked --test party_native_process
+```
+
+All generated ROMs, local role credentials and logs remain in the private run
+directory. Never distribute or flash these explicit virtual diagnostic ROMs.
+The current Mupen64Plus 2.6.0/current core boot path was not accepted; upstream
+[issue #1185](https://github.com/mupen64plus/mupen64plus-core/issues/1185)
+documents newer libdragon IPL3 boot failures. The successful execution used
+Gopher64 and libdragon's upstream open-source IPL3, not a Nintendo boot image
+or any commercial game.
+
+**Remaining product gates:** the current ESP-IDF firmware still exposes only
+existing two-player profiles; the virtual bridge does not qualify physical
+PI/USB/SC64 behavior. Four-party encrypted private-LAN transport, separate
+owner provisioning, physical cartridge compatibility, human game pacing and
+board/electrical verification are distinct gates. No public deployment or
+hardware activation is implemented here. Every commercial game needs its
+own verified adapter; the number of original controller ports alone does
+not establish deterministic four-player retail compatibility.

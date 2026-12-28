@@ -3,7 +3,7 @@
 use sha2::{Digest, Sha256};
 use std::{
     fs::File,
-    io::{self, Read},
+    io::{self, Read, Write},
     net::{SocketAddr, UdpSocket},
     os::unix::fs::{MetadataExt, PermissionsExt},
     time::{Duration, Instant},
@@ -187,7 +187,27 @@ impl Demo {
         out
     }
 }
-fn peer(bind: SocketAddr, hub: SocketAddr, conf: &str) -> io::Result<()> {
+// Virtual emulator harness stdio, explicitly not a cartridge or firmware
+// credential channel. Each bounded line carries only synthetic game data.
+fn native_line() -> io::Result<String> {
+    let mut line = Vec::new();
+    let mut input = io::stdin().lock();
+    for _ in 0..128 {
+        let mut byte = [0];
+        input.read_exact(&mut byte)?;
+        if byte[0] == b'\n' {
+            return String::from_utf8(line).map_err(|_| invalid());
+        }
+        line.push(byte[0]);
+    }
+    Err(invalid())
+}
+fn native_send(line: &str) -> io::Result<()> {
+    let mut out = io::stdout().lock();
+    writeln!(out, "{line}")?;
+    out.flush()
+}
+fn peer(bind: SocketAddr, hub: SocketAddr, conf: &str, native: bool) -> io::Result<()> {
     if bind == hub {
         return Err(invalid());
     }
@@ -211,6 +231,10 @@ fn peer(bind: SocketAddr, hub: SocketAddr, conf: &str) -> io::Result<()> {
     .ok_or_else(invalid)?;
     let s = socket(bind)?;
     s.connect(hub)?;
+    // Wait for the actual native ROM to boot before starting the local
+    // session clock. Each subsequent tick is gated on an applied receipt.
+    let mut next_offer = if native { Some(native_line()?) } else { None };
+    let mut offered = 0;
     let start = Instant::now();
     let mut last = 0;
     let mut buf = [0; MAX_WIRE + 1];
@@ -225,15 +249,35 @@ fn peer(bind: SocketAddr, hub: SocketAddr, conf: &str) -> io::Result<()> {
             ));
         }
         if state.done() {
-            println!(
+            let summary = format!(
                 "SLP1 role {role}: {ticks} ticks, digest {} state {}",
                 hex(&digest.finalize()),
                 hex(&demo.snapshot())
             );
+            if native {
+                native_send("done")?;
+                eprintln!("{summary}");
+            } else {
+                println!("{summary}");
+            }
             return Ok(());
         }
-        if state.next() <= ticks && !state.offer(fixture_input(state.next(), port)) {
-            return Err(invalid());
+        if state.next() <= ticks && offered != state.next() {
+            let sample = fixture_input(state.next(), port);
+            if native {
+                let line = if let Some(line) = next_offer.take() {
+                    line
+                } else {
+                    native_line()?
+                };
+                if line != format!("offer {} {}", state.next(), hex(&sample)) {
+                    return Err(invalid());
+                }
+            }
+            if !state.offer(sample) {
+                return Err(invalid());
+            }
+            offered = state.next();
         }
         if now >= last {
             for packet in state.outbound() {
@@ -259,6 +303,21 @@ fn peer(bind: SocketAddr, hub: SocketAddr, conf: &str) -> io::Result<()> {
                         digest.update(v);
                     }
                     demo.step(state.next() - 1, &bundle);
+                    if native {
+                        native_send(&format!(
+                            "bundle {} {}",
+                            state.next() - 1,
+                            hex(&bundle.concat())
+                        ))?;
+                        let applied = native_line()?;
+                        if applied
+                            != format!("applied {} {}", state.next() - 1, hex(&demo.snapshot()))
+                        {
+                            return Err(io::Error::other("SLP1 native game state mismatch"));
+                        }
+                        // No network ACK is emitted until the native CPU has
+                        // actually consumed the complete vector and its state agrees.
+                    }
                     digest.update(demo.snapshot());
                 }
             }
@@ -271,9 +330,12 @@ fn main() -> io::Result<()> {
     let args: Vec<_> = std::env::args().collect();
     match args.get(1).map(String::as_str) {
         Some("host") if args.len() == 4 => host(local(&args[2])?, &read_private(&args[3])?),
-        Some("peer") if args.len() == 5 => {
-            peer(local(&args[2])?, local(&args[3])?, &read_private(&args[4])?)
-        }
+        Some("peer" | "native-peer") if args.len() == 5 => peer(
+            local(&args[2])?,
+            local(&args[3])?,
+            &read_private(&args[4])?,
+            args[1] == "native-peer",
+        ),
         _ => Err(invalid()),
     }
 }
