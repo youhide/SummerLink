@@ -23,7 +23,7 @@ impl fmt::Display for PairError {
         f.write_str(match self {
             Self::RoleRecord => "invalid private regional role record",
             Self::RoomMismatch => {
-                "role records do not identify the same room, game session and regional endpoint"
+                "role records do not identify the same mode, room, game session and regional endpoint"
             }
             Self::DuplicateRole => "role records must contain one role 0 and one role 1",
             Self::DuplicateRoleKey => "regional role keys must be distinct",
@@ -38,6 +38,7 @@ impl fmt::Display for PairError {
     }
 }
 pub struct RoleRecord {
+    encrypted: bool,
     room: String,
     session: u64,
     endpoint: SocketAddr,
@@ -55,9 +56,14 @@ impl RoleRecord {
             .unwrap_or(input)
             .split(' ')
             .collect();
-        if f.len() != 7 || f[0] != "SLB1" || f[1] != "credentials" || !token(f[2], 16) {
+        if f.len() != 7 || f[1] != "credentials" || !token(f[2], 16) {
             return Err(err);
         }
+        let encrypted = match f[0] {
+            "SLB1" => false,
+            "SLB2" => true,
+            _ => return Err(err),
+        };
         let session = u64::from_be_bytes(unhex(f[3]).ok_or(err)?);
         let endpoint: SocketAddr = f[4].parse().map_err(|_| err)?;
         let role = match f[5] {
@@ -70,6 +76,7 @@ impl RoleRecord {
             return Err(err);
         }
         Ok(Self {
+            encrypted,
             room: f[2].into(),
             session,
             endpoint,
@@ -135,7 +142,11 @@ pub fn build_pair(
     if a.role == b.role {
         return Err(PairError::DuplicateRole);
     }
-    if a.room != b.room || a.session != b.session || a.endpoint != b.endpoint {
+    if a.encrypted != b.encrypted
+        || a.room != b.room
+        || a.session != b.session
+        || a.endpoint != b.endpoint
+    {
         return Err(PairError::RoomMismatch);
     }
     if a.key == b.key {
@@ -149,7 +160,12 @@ pub fn build_pair(
         let r = &roles[i];
         let w = &wifi[i];
         format!(
-            "RELAY\n{}\n{}\n{}\n{}\n{}\n{}\n{:016x}\n{}\n{}\n{}\n",
+            "{}\n{}\n{}\n{}\n{}\n{}\n{}\n{:016x}\n{}\n{}\n{}\n",
+            if r.encrypted {
+                "RELAY_ENCRYPTED"
+            } else {
+                "RELAY"
+            },
             w.ssid,
             w.password,
             r.endpoint.ip(),

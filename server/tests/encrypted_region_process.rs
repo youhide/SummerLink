@@ -2,7 +2,7 @@ use std::{
     fs::{self, DirBuilder, OpenOptions},
     io::{self, Write},
     net::{SocketAddr, UdpSocket},
-    os::unix::fs::{DirBuilderExt, OpenOptionsExt},
+    os::unix::fs::{symlink, DirBuilderExt, OpenOptionsExt},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::{
@@ -105,6 +105,22 @@ fn run_encrypted_peers(native: bool) {
     assert!(!Command::new(bin)
         .args(["region-encrypted", &service.to_string()])
         .arg(legacy_room)
+        .output()
+        .unwrap()
+        .status
+        .success());
+    let alias = scratch.0.join("room-alias.local");
+    symlink(&room, &alias).unwrap();
+    assert!(!Command::new(bin)
+        .args(["region-encrypted", &service.to_string()])
+        .arg(&alias)
+        .output()
+        .unwrap()
+        .status
+        .success());
+    assert!(!Command::new(bin)
+        .args(["region-encrypted-lan", "0.0.0.0:42464", "lo"])
+        .arg(&room)
         .output()
         .unwrap()
         .status

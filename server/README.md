@@ -1,6 +1,6 @@
 # SummerLink network services
 
-The open/community hosting architecture separates **discovery**, **regional rendezvous** and **game traffic**. Local authenticated LAN multiplayer in the firmware remains independent of all servers. The [encrypted remote datagram foundation](../docs/remote-encryption.md) now interoperates through the explicit [SLR2 loopback encrypted room service](encrypted-room.md). Existing SLR1 and private-LAN listeners do not forward SLE1. No external service is enabled. The [owner-local Direct pair helper](pair.md#direct-lan-without-a-server) creates complementary private UART streams without a running server.
+The open/community hosting architecture separates **discovery**, **regional rendezvous** and **game traffic**. Local authenticated LAN multiplayer in the firmware remains independent of all servers. The [encrypted remote datagram foundation](../docs/remote-encryption.md) now interoperates through the explicit [SLR2 encrypted room service](encrypted-room.md), with an additional separate private-interface policy and encrypted-only firmware cross-build. Existing SLR1 and legacy private-LAN listeners do not forward SLE1. The encrypted private first run is an [engineering-only path](../docs/encrypted-private-first-run.md). No external service is enabled. The [owner-local Direct pair helper](pair.md#direct-lan-without-a-server) creates complementary private UART streams without a running server.
 
 | Plane | Responsibility | Availability |
 |---|---|---|

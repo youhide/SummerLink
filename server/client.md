@@ -1,8 +1,8 @@
 # Linux reference relay adapter
 
-The [encrypted native C client](encrypted-room.md) uses separate SLR2 init/send/receive APIs and is validated directly against the Rust loopback daemon. The C legacy API and current ESP32 firmware profiles remain SLR1-only.
+The [encrypted native C client](encrypted-room.md) uses separate SLR2 init/send/receive APIs and is validated directly against the Rust loopback daemon. The C legacy API and existing ESP32 profiles remain SLR1-only. A separate [encrypted-only ESP32 profile](../docs/encrypted-private-first-run.md) cross-builds the private SLR2 API, without physical validation.
 
-This guide describes the existing SLR1/SLB1 client. The [explicit SLR2/SLB2 encrypted room mode](encrypted-room.md) is a separate loopback-only path with no fallback.
+This guide describes the existing SLR1/SLB1 client. The [explicit SLR2/SLB2 encrypted room mode](encrypted-room.md) is a separate path with no fallback; Linux reference adapters are loopback-only and the private firmware path has offline policy coverage, not real NIC validation.
 
 The reference adapter connects a cooperating host game endpoint to a regional node using a private role credential created by the [room broker](rooms.md). It is an actual transport adapter, not an implementation of the game state machine.
 

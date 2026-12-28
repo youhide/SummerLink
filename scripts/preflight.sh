@@ -31,7 +31,7 @@ case "${PREFLIGHT_N64:-0}" in
     *) printf '%s\n' 'PREFLIGHT_N64 must be 0 or 1' >&2; exit 1;;
 esac
 case "${PREFLIGHT_IDF:-0}" in
-    0) printf '%s\n' "Portable preflight passed. Set PREFLIGHT_IDF=1 for the four official firmware builds."; exit 0;;
+    0) printf '%s\n' "Portable preflight passed. Set PREFLIGHT_IDF=1 for the five official firmware builds."; exit 0;;
     1) ;;
     *) printf '%s\n' "PREFLIGHT_IDF must be 0 or 1" >&2; exit 1;;
 esac
@@ -56,18 +56,21 @@ want_flag() {
         return 0
     fi
 }
-for mode in disabled probe direct relay; do
-    usb=n; lan=n; relay=n
+for mode in disabled probe direct relay encrypted; do
+    usb=n; lan=n; relay=n; encrypted=n; stack=6144
     case "$mode" in
         probe) usb=y;;
         direct) usb=y; lan=y;;
         relay) usb=y; lan=y; relay=y;;
+        encrypted) usb=y; lan=y; relay=y; encrypted=y; stack=8192;;
     esac
     defaults="$work/$mode.defaults"
     config="$work/sdkconfig.$mode"
     sed -e "s/CONFIG_SUMMERLINK_ENABLE_USB_PROBE=n/CONFIG_SUMMERLINK_ENABLE_USB_PROBE=$usb/" \
         -e "s/CONFIG_SUMMERLINK_ENABLE_LAN=n/CONFIG_SUMMERLINK_ENABLE_LAN=$lan/" \
         -e "s/CONFIG_SUMMERLINK_ENABLE_RELAY=n/CONFIG_SUMMERLINK_ENABLE_RELAY=$relay/" \
+        -e "s/CONFIG_SUMMERLINK_ENABLE_ENCRYPTED_RELAY=n/CONFIG_SUMMERLINK_ENABLE_ENCRYPTED_RELAY=$encrypted/" \
+        -e "s/CONFIG_ESP_MAIN_TASK_STACK_SIZE=6144/CONFIG_ESP_MAIN_TASK_STACK_SIZE=$stack/" \
         firmware/esp32s3/sdkconfig.defaults > "$defaults"
     cmake -G Ninja -S firmware/esp32s3 -B "$work/compile" \
         -DIDF_TARGET=esp32s3 -DSDKCONFIG="$config" -DSDKCONFIG_DEFAULTS="$defaults"
@@ -75,13 +78,23 @@ for mode in disabled probe direct relay; do
     want_flag USB_PROBE "$usb" "$config"
     want_flag LAN "$lan" "$config"
     want_flag RELAY "$relay" "$config"
+    want_flag ENCRYPTED_RELAY "$encrypted" "$config"
     if grep -qx 'CONFIG_ESP_WIFI_NVS_ENABLED=y' "$config"; then
         printf '%s\n' 'Wi-Fi NVS unexpectedly enabled' >&2; exit 1
     fi
-    if grep '^CONFIG_SUMMERLINK_' "$config" | grep -qEv '^CONFIG_SUMMERLINK_ENABLE_(USB_PROBE|LAN|RELAY)=y$'; then
+    if grep '^CONFIG_SUMMERLINK_' "$config" | grep -qEv '^CONFIG_SUMMERLINK_ENABLE_(USB_PROBE|LAN|RELAY|ENCRYPTED_RELAY)=y$'; then
         printf '%s\n' 'Unexpected SummerLink build-time setting' >&2; exit 1
     fi
-    grep -qx 'CONFIG_ESP_MAIN_TASK_STACK_SIZE=6144' "$config"
+    grep -qx "CONFIG_ESP_MAIN_TASK_STACK_SIZE=$stack" "$config"
+    if [ "$encrypted" = y ]; then
+        grep -qx 'CONFIG_MBEDTLS_GCM_C=y' "$config"
+        xtensa-esp32s3-elf-nm "$work/compile/summerlink.elf" | grep -q ' T sl_remote_receive$'
+        xtensa-esp32s3-elf-nm "$work/compile/summerlink.elf" | grep -q ' T sl_relay_init_encrypted_private$'
+    else
+        if xtensa-esp32s3-elf-nm "$work/compile/summerlink.elf" | grep -q ' T sl_remote_receive$'; then
+            printf '%s\n' 'Encrypted game codec linked into an ordinary profile' >&2; exit 1
+        fi
+    fi
     printf '%s: %s bytes; configuration verified\n' "$mode" "$(wc -c < "$work/compile/summerlink.bin")"
 done
-printf '%s\n' "All four firmware configurations built; no binary was flashed. Private-network and physical validation remain separate gates."
+printf '%s\n' "All five firmware configurations built; no binary was flashed. Private-network and physical validation remain separate gates."

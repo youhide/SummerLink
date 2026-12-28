@@ -165,6 +165,8 @@ fn generated_private_pair_is_consumed_by_real_firmware_parser_and_game_auth() {
             "src/provision.c",
             "src/auth.c",
             "src/relay.c",
+            "src/remote.c",
+            "src/crypto_gcm_openssl.c",
             "tests/crypto_openssl.c",
             "server/tests/pair_auth.c",
             "-lcrypto",
@@ -218,6 +220,44 @@ fn generated_private_pair_is_consumed_by_real_firmware_parser_and_game_auth() {
         .unwrap();
     assert!(proof.status.success());
     assert_eq!(String::from_utf8(proof.stdout).unwrap(),"generated direct pair: firmware parser, explicit START gate, complementary peers and mutual SLN3 auth: PASS\n");
+    assert!(proof.stderr.is_empty());
+    let enc0 = scratch.0.join("enc0.local");
+    let enc1 = scratch.0.join("enc1.local");
+    private(
+        &enc0,
+        &fs::read_to_string(&host)
+            .unwrap()
+            .replacen("SLB1", "SLB2", 1),
+    );
+    private(
+        &enc1,
+        &fs::read_to_string(&guest)
+            .unwrap()
+            .replacen("SLB1", "SLB2", 1),
+    );
+    let eout0 = scratch.0.join("enc-uart0.local");
+    let eout1 = scratch.0.join("enc-uart1.local");
+    assert!(
+        !run(&[&enc0, &guest, &wifi0, &wifi1, &eout0, &eout1])
+            .status
+            .success()
+            && !eout0.exists()
+            && !eout1.exists()
+    );
+    let result = run(&[&enc0, &enc1, &wifi0, &wifi1, &eout0, &eout1]);
+    assert!(result.status.success() && result.stdout.is_empty() && result.stderr.is_empty());
+    for p in [&eout0, &eout1] {
+        let fields = fs::read_to_string(p).unwrap();
+        assert!(fields.starts_with("RELAY_ENCRYPTED\n") && !fields.ends_with("START\n"));
+        assert_eq!(fs::metadata(p).unwrap().permissions().mode() & 0o777, 0o600);
+    }
+    let proof = Command::new(&binary)
+        .args([&eout0, &eout1])
+        .arg("encrypted")
+        .output()
+        .unwrap();
+    assert!(proof.status.success());
+    assert_eq!(String::from_utf8(proof.stdout).unwrap(),"generated encrypted pair: firmware parser, explicit START gate, private SLR2 roles and SLE1 auth: PASS\n");
     assert!(proof.stderr.is_empty());
     // Repeating with fresh output paths produces a new independent game key.
     let repeat0 = scratch.0.join("repeat0.local");

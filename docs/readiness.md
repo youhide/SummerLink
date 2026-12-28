@@ -14,13 +14,13 @@ From the repository root, with a C11 compiler, Make, OpenSSL development headers
 sh scripts/preflight.sh
 ```
 
-This runs all portable normal/sanitized C suites, Rust format/Clippy/tests, and the generated UART/C-auth and separate-process game interoperability regressions. No CI account, serial connection or firmware flashing is used. To include all four official firmware configurations, activate the reviewed ESP-IDF v5.4.2 environment and run:
+This runs all portable normal/sanitized C suites, Rust format/Clippy/tests, and the generated UART/C-auth and separate-process game interoperability regressions. No CI account, serial connection or firmware flashing is used. To include all five official firmware configurations, activate the reviewed ESP-IDF v5.4.2 environment and run:
 
 ```sh
 PREFLIGHT_IDF=1 sh scripts/preflight.sh
 ```
 
-The command builds disabled, probe-only, direct-only and relay-enabled images in a new ignored local build directory and checks generated feature flags, RAM-only Wi-Fi configuration and main-task stack allowance. The final offline pass produced 204,960 / 282,224 / 839,584 / 839,696-byte images respectively with the pinned official toolchain. It never flashes or deploys. For optional native cross-library HMAC verification, provide `MBEDTLS_INCLUDE` and `MBEDTLS_LIB` from the pinned official Mbed TLS source; the preflight runs game HMAC, regional relay HMAC and SLE1 encrypted-datagram interoperability with those paths.
+The command builds disabled, probe-only, direct-only, relay-enabled and encrypted-only relay images in a new ignored local build directory and checks generated feature flags, RAM-only Wi-Fi configuration and main-task stack allowance (6 KiB in ordinary profiles, 8 KiB in encrypted-only mode). It verifies Mbed TLS GCM and the SLE1/private-SLR2 symbols in the encrypted image, and absence of the SLE1 receive symbol in the other profiles. The final offline pass produced 204,960 / 282,368 / 839,808 / 839,872 / 844,576-byte images respectively with the pinned official toolchain. It never flashes or deploys. For optional native cross-library HMAC verification, provide `MBEDTLS_INCLUDE` and `MBEDTLS_LIB` from the pinned official Mbed TLS source; the preflight runs game HMAC, regional relay HMAC and SLE1 encrypted-datagram interoperability with those paths.
 
 To also cross-build both original N64 game roles, activate the official libdragon toolchain described in [cooperative game](cooperative-game.md) and run:
 
@@ -37,7 +37,7 @@ The portable command performs thirteen C suites in both normal and ASan/UBSan co
 | Area | Offline evidence |
 |---|---|
 | Cartridge/USB transport | Strict descriptors, DTR/DSR reset, bounded 20-second startup gate, terminal probe-only completion, asynchronous ownership and partial-transfer/disconnect/timeout tests |
-| Encrypted remote codec | Isolated SLE1 AES-GCM/HKDF; 1,024 encrypted loopback UDP deliveries, replay/tamper and OpenSSL/Mbed TLS interop; explicit loopback SLR2 relay integration with Rust adapters and direct portable C clients; no encrypted firmware mode or external listener |
+| Encrypted remote codec | Isolated SLE1 AES-GCM/HKDF; 1,024 encrypted loopback UDP deliveries, replay/tamper and OpenSSL/Mbed TLS interop; explicit loopback SLR2 relay integration with Rust adapters and direct portable C clients; separate private-interface policy, encrypted-only official firmware build and generated SLB2 UART pair proof; no public listener or physical execution |
 | Linux reference opponent | Two actual Linux peers with direct UDP and a loopback fault proxy; identical confirmed-input digest and positions at tick 120, including sanitized execution |
 | Cooperative N64 service | Bounded PI word and command state machine, ACK priority, immutable in-flight output, pacing and fault tests |
 | LAN multiplayer | Real local UDP, auth/replay rejection, reordering, one-way outage recovery, cumulative progress and capture retention |
@@ -55,7 +55,7 @@ The independent [community directory](../server/README.md) can also be built and
 
 ## Physical prerequisites (not yet verified)
 
-The [single-console engineering smoke path](single-console-smoke.md) uses a scripted Linux opponent in place of the second physical setup. It is a bounded reference test only; no board, cartridge, console or physical private interface has been verified.
+The [encrypted private-LAN engineering first-run path](encrypted-private-first-run.md) is cross-built and its policy/provisioning is tested offline, not physically validated. The [single-console engineering smoke path](single-console-smoke.md) uses a scripted Linux opponent in place of the second physical setup. It is a bounded reference test only; no board, cartridge, console or physical private interface has been verified.
 
 Use the staged [installation and first-run guide](getting-started.md) only after the applicable gates below have been reviewed.
 

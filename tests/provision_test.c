@@ -163,4 +163,36 @@ static void relay_mode(void){
     assert(cfg.relay&&strcmp(cfg.room,"room-a")==0&&cfg.relay_secret[0]==0x20&&cfg.secret[0]==1);
     sl_secure_clear(&cfg,sizeof cfg);assert(zero(&s.config,sizeof s.config));
 }
-int main(void){fields();aborts();subnet();fuzz();relay_mode();puts("PASS");return 0;}
+static void encrypted_mode(void){
+    sl_setup s;sl_runtime_config cfg;
+    sl_setup_init_features(&s,false,true,true,0);assert(s.field==SL_SETUP_ABORTED);
+    sl_setup_init_mode(&s,true,true,0);
+    assert(line(&s,"RELAY_ENCRYPTED",1)==SL_SETUP_INVALID);
+    sl_setup_init_features(&s,true,true,true,0);
+    assert(line(&s,"DIRECT",1)==SL_SETUP_INVALID);
+    assert(line(&s,"RELAY",1)==SL_SETUP_INVALID);
+    assert(line(&s,"RELAY_ENCRYPTED",1)==SL_SETUP_ADVANCE);
+    assert(line(&s,"Local WiFi",1)==SL_SETUP_ADVANCE);
+    assert(line(&s,"pass word!",1)==SL_SETUP_ADVANCE);
+    assert(line(&s,"8.8.8.8",1)==SL_SETUP_INVALID);
+    assert(line(&s,"192.168.20.42",1)==SL_SETUP_ADVANCE);
+    assert(line(&s,"",1)==SL_SETUP_ADVANCE&&line(&s,"",1)==SL_SETUP_ADVANCE);
+    assert(line(&s,"0",1)==SL_SETUP_ADVANCE&&line(&s,"1",1)==SL_SETUP_ADVANCE);
+    assert(line(&s,fixture_key,1)==SL_SETUP_ADVANCE&&line(&s,"room-a",1)==SL_SETUP_ADVANCE);
+    assert(line(&s,fixture_key,1)==SL_SETUP_INVALID&&zero(s.config.relay_secret,32));
+    const char relay_key[]="202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f";
+    assert(line(&s,relay_key,1)==SL_SETUP_ADVANCE&&!sl_setup_take(&s,&cfg));
+    assert(line(&s,"RESTART",2)==SL_SETUP_RESTART&&s.field==SL_SETUP_MODE&&s.encrypted_enabled&&zero(s.config.secret,32));
+    assert(line(&s,"RELAY",2)==SL_SETUP_INVALID);
+    assert(line(&s,"RELAY_ENCRYPTED",2)==SL_SETUP_ADVANCE);
+    assert(line(&s,"Local WiFi",2)==SL_SETUP_ADVANCE&&line(&s,"pass word!",2)==SL_SETUP_ADVANCE);
+    assert(line(&s,"192.168.20.42",2)==SL_SETUP_ADVANCE);
+    assert(line(&s,"",2)==SL_SETUP_ADVANCE&&line(&s,"",2)==SL_SETUP_ADVANCE);
+    assert(line(&s,"1",2)==SL_SETUP_ADVANCE&&line(&s,"1",2)==SL_SETUP_ADVANCE);
+    assert(line(&s,fixture_key,2)==SL_SETUP_ADVANCE&&line(&s,"room-a",2)==SL_SETUP_ADVANCE);
+    assert(line(&s,relay_key,2)==SL_SETUP_ADVANCE&&!sl_setup_take(&s,&cfg));
+    assert(line(&s,"START",2)==SL_SETUP_AUTHORIZED&&sl_setup_take(&s,&cfg)&&cfg.encrypted&&cfg.relay);
+    assert(memcmp(cfg.secret,cfg.relay_secret,32)&&zero(s.config.secret,32));
+    sl_secure_clear(&cfg,sizeof cfg);
+}
+int main(void){fields();aborts();subnet();fuzz();relay_mode();encrypted_mode();puts("PASS");return 0;}

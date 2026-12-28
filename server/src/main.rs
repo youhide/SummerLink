@@ -5,7 +5,7 @@ mod interface;
 mod local_ipc;
 use std::io::{self, Read};
 use std::net::{SocketAddr, UdpSocket};
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::time::{Duration, Instant};
 use summerlink_directory::discovery::{self, Registration};
 use summerlink_directory::{unhex, Directory, MAX_PACKET};
@@ -29,9 +29,20 @@ fn addr(s: &str) -> io::Result<SocketAddr> {
     Ok(a)
 }
 fn private_file(path: &str) -> io::Result<String> {
+    // Require the named regular private file rather than following a symlink
+    // to a credential source. Compare the opened inode before reading.
+    let before = std::fs::symlink_metadata(path)?;
+    if !before.is_file() || before.permissions().mode() & 0o077 != 0 {
+        return Err(invalid());
+    }
     let f = File::open(path)?;
     let meta = f.metadata()?;
-    if !meta.is_file() || meta.permissions().mode() & 0o077 != 0 {
+    if !meta.is_file()
+        || meta.permissions().mode() & 0o077 != 0
+        || meta.dev() != before.dev()
+        || meta.ino() != before.ino()
+        || meta.uid() != before.uid()
+    {
         return Err(invalid());
     }
     let mut s = String::new();
@@ -77,12 +88,12 @@ fn region(
 ) -> io::Result<()> {
     use summerlink_directory::region::{Region, MAX_PACKET};
     if (private_watch.is_some() && registration.is_some())
-        || (encrypted_only
-            && (private_watch.is_some() || registration.is_some() || broker_path.is_some()))
+        || (encrypted_only && (registration.is_some() || broker_path.is_some()))
     {
         return Err(invalid());
     }
     let mut region = match private_watch.as_ref() {
+        Some(w) if encrypted_only => Region::private_encrypted(w.subnet()),
         Some(w) => Region::private_lan(w.subnet()),
         None => Region::default(),
     };
@@ -357,6 +368,11 @@ fn main() -> io::Result<()> {
             None,
             false,
         ),
+        Some("region-encrypted-lan") if args.len() == 5 => {
+            let bind = args[2].parse().map_err(|_| invalid())?;
+            let watch = interface::InterfaceWatch::start(bind, &args[3])?;
+            region(bind, &args[4], None, None, Some(watch), true)
+        }
         Some("region-lan") if args.len() == 5 || args.len() == 6 => {
             let bind = args[2].parse().map_err(|_| invalid())?;
             let watch = interface::InterfaceWatch::start(bind, &args[3])?;
@@ -404,7 +420,7 @@ fn main() -> io::Result<()> {
         }
         Some("list") if args.len() == 3 => list(addr(&args[2])?),
         _ => {
-            eprintln!("usage: summerlink-directory catalog LOOPBACK:PORT PRIVATE_CONFIG | region LOOPBACK:PORT PRIVATE_ROOMS [CATALOG:PORT ID PRIVATE_KEY] | region-encrypted LOOPBACK:PORT PRIVATE_ROOMS | region-local LOOPBACK:PORT PRIVATE_ROOMS BROKER_DIRECTORY [CATALOG:PORT ID PRIVATE_KEY] | region-lan PRIVATE_IP:PORT INTERFACE PRIVATE_ROOMS [BROKER_DIRECTORY] | create-room BROKER_DIRECTORY ROLE_FILE INVITE_FILE | join-room BROKER_DIRECTORY INVITE_FILE ROLE_FILE | provision-pair ROLE_A ROLE_B WIFI_0 WIFI_1 UART_0 UART_1 | provision-direct-pair SESSION LOCAL_0 LOCAL_1 UART_0 UART_1 | relay-peer ROLE_FILE LOCAL:PORT GAME:PORT | relay-peer-encrypted ROLE_FILE LOCAL:PORT GAME:PORT | list LOOPBACK:PORT | select LOOPBACK:PORT | probe LOOPBACK:PORT");
+            eprintln!("usage: summerlink-directory catalog LOOPBACK:PORT PRIVATE_CONFIG | region LOOPBACK:PORT PRIVATE_ROOMS [CATALOG:PORT ID PRIVATE_KEY] | region-encrypted LOOPBACK:PORT PRIVATE_ROOMS | region-encrypted-lan PRIVATE_IP:PORT INTERFACE PRIVATE_ROOMS | region-local LOOPBACK:PORT PRIVATE_ROOMS BROKER_DIRECTORY [CATALOG:PORT ID PRIVATE_KEY] | region-lan PRIVATE_IP:PORT INTERFACE PRIVATE_ROOMS [BROKER_DIRECTORY] | create-room BROKER_DIRECTORY ROLE_FILE INVITE_FILE | join-room BROKER_DIRECTORY INVITE_FILE ROLE_FILE | provision-pair ROLE_A ROLE_B WIFI_0 WIFI_1 UART_0 UART_1 | provision-direct-pair SESSION LOCAL_0 LOCAL_1 UART_0 UART_1 | relay-peer ROLE_FILE LOCAL:PORT GAME:PORT | relay-peer-encrypted ROLE_FILE LOCAL:PORT GAME:PORT | list LOOPBACK:PORT | select LOOPBACK:PORT | probe LOOPBACK:PORT");
             Err(invalid())
         }
     }

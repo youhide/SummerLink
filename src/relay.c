@@ -46,6 +46,14 @@ sl_result sl_relay_init_encrypted(sl_relay *s,const sl_crypto *crypto,const char
                         const uint8_t key[SL_AUTH_KEY],const uint8_t nonce[SL_AUTH_NONCE],uint64_t now){
     return init_mode(s,crypto,room,session,player,key,nonce,now,true);
 }
+sl_result sl_relay_init_encrypted_private(sl_relay *s,const sl_crypto *crypto,const char *room,uint64_t session,unsigned player,
+                        const uint8_t key[SL_AUTH_KEY],const uint8_t nonce[SL_AUTH_NONCE],uint64_t now,
+                        uint32_t local,uint32_t mask,uint32_t regional){
+    if(!sl_local_peer(local,mask,regional))return fail(s);
+    sl_result r=init_mode(s,crypto,room,session,player,key,nonce,now,true);
+    if(r==SL_OK){s->private_local=local;s->private_mask=mask;s->private_region=regional;}
+    return r;
+}
 static const char *protocol(const sl_relay *s){return s->encrypted?"SLR2":"SLR1";}
 static sl_result seal(sl_relay *s,uint8_t out[SL_RELAY_MAX],int body_len,size_t *len){
     if(body_len<=0||(size_t)body_len+1+TAG_HEX>=SL_RELAY_MAX)return fail(s);
@@ -105,17 +113,27 @@ static bool replay(sl_relay *s,uint64_t seq){
     uint64_t age=s->rx_high-seq;if(age>=64)return false;
     uint64_t bit=UINT64_C(1)<<age;if(s->rx_seen&bit)return false;s->rx_seen|=bit;return true;
 }
-static bool endpoint(const char *p){
+static bool endpoint(const char *p,uint32_t *address,uint16_t *port){
     /* Peer hint is never used to change our connected destination. Validate
        canonical IPv4 and a nonzero port, including loopback for host tests. */
+    uint32_t ip=0;
     for(unsigned oct=0;oct<4;oct++){
         unsigned n=0,v=0;const char *start=p;
         while(*p>='0'&&*p<='9'){if(++n>3)return false;v=v*10+(unsigned)(*p++-'0');}
         if(!n||v>255||(n>1&&*start=='0')||*p++!=(oct==3?':':'.'))return false;
+        ip=(ip<<8)|v;
     }
     unsigned n=0,v=0;const char *start=p;
     while(*p>='0'&&*p<='9'){if(++n>5)return false;v=v*10+(unsigned)(*p++-'0');}
-    return n&&v&&v<=65535&&!*p&&(n==1||*start!='0');
+    if(!n||!v||v>65535||*p||(n>1&&*start=='0'))return false;
+    *address=ip;*port=(uint16_t)v;return true;
+}
+static bool peer_endpoint(const sl_relay *s,const char *text){
+    uint32_t ip;uint16_t port;
+    if(!endpoint(text,&ip,&port))return false;
+    if(!s->encrypted)return true;
+    if(!s->private_mask)return (ip>>24)==127;
+    return port>=1024&&ip!=s->private_region&&sl_local_peer(s->private_local,s->private_mask,ip);
 }
 static sl_result receive_mode(sl_relay *s,uint64_t now,const uint8_t *wire,size_t wire_len,uint8_t *inner,size_t capacity,size_t *len,bool encrypted){
     *len=0;if(s->encrypted!=encrypted||!observe(s,now))return SL_BAD;
@@ -144,7 +162,7 @@ static sl_result receive_mode(sl_relay *s,uint64_t now,const uint8_t *wire,size_
     }
     uint64_t seq;
     if(s->phase==SL_RELAY_PEER&&count==7&&!strcmp(f[1],"peer-at")&&f[3][0]==own&&
-       counter(f[5],&seq)&&seq==s->query&&endpoint(f[6])&&(!s->encrypted||!strncmp(f[6],"127.",4))){s->phase=SL_RELAY_READY;return SL_WAIT;}
+       counter(f[5],&seq)&&seq==s->query&&peer_endpoint(s,f[6])){s->phase=SL_RELAY_READY;return SL_WAIT;}
     if(s->phase!=SL_RELAY_READY||count!=7||strcmp(f[1],"from")||f[3][0]!=other||!counter(f[5],&seq))return SL_STALE;
     size_t n=strlen(f[6]);if(n%2||n/2>capacity||!unhex(f[6],n,inner,n/2)||!inner_valid(s,inner,n/2,1-s->player))return SL_BAD;
     if(!replay(s,seq))return SL_STALE;

@@ -55,6 +55,25 @@ static void encrypted(void){
     assert(sl_relay_receive_encrypted(&s,0,wire,n,inner,&len)==SL_STALE&&!len);
     assert(sl_relay_receive_encrypted(&s,120000,wire,n,inner,&len)==SL_BAD&&s.phase==SL_RELAY_FAILED);
     for(unsigned i=0;i<32;i++)assert(!s.key[i]);
+    assert(sl_relay_init_encrypted_private(&s,&test_crypto,"encrypted-room01",42,0,key,nonce,0,
+        0xc0a8050au,0xfffe0000u,0xc0a80501u)==SL_BAD);
+    assert(sl_relay_init_encrypted_private(&s,&test_crypto,"encrypted-room01",42,0,key,nonce,0,
+        0xc0a8050au,0xffffff00u,0xc0a80501u)==SL_OK);
+    assert(sl_relay_tick(&s,0,wire,&n)==SL_OK);
+    snprintf(text,sizeof text,"SLR2 challenge encrypted-room01 0 %s %s",nonce_hex,challenge);sign(wire,&n,text);
+    assert(sl_relay_receive_encrypted(&s,0,wire,n,inner,&len)==SL_WAIT);
+    assert(sl_relay_tick(&s,0,wire,&n)==SL_OK);
+    snprintf(text,sizeof text,"SLR2 ack encrypted-room01 0 %s",challenge);sign(wire,&n,text);
+    assert(sl_relay_receive_encrypted(&s,0,wire,n,inner,&len)==SL_WAIT);
+    assert(sl_relay_tick(&s,0,wire,&n)==SL_OK);
+    const char *bad_peers[]={"8.8.8.8:42464","127.0.0.1:42464","192.168.6.11:42464","192.168.5.1:42464","192.168.5.10:42464","192.168.5.255:42464","192.168.5.11:80"};
+    for(unsigned i=0;i<sizeof bad_peers/sizeof bad_peers[0];i++){
+        snprintf(text,sizeof text,"SLR2 peer-at encrypted-room01 0 %s 0000000000000001 %s",challenge,bad_peers[i]);sign(wire,&n,text);
+        assert(sl_relay_receive_encrypted(&s,0,wire,n,inner,&len)==SL_STALE&&s.phase==SL_RELAY_PEER);
+    }
+    snprintf(text,sizeof text,"SLR2 peer-at encrypted-room01 0 %s 0000000000000001 192.168.5.11:42464",challenge);sign(wire,&n,text);
+    assert(sl_relay_receive_encrypted(&s,0,wire,n,inner,&len)==SL_WAIT&&s.phase==SL_RELAY_READY);
+    sl_relay_clear(&s);
     puts("SLR2 explicit mode, maximum ciphertext bounds, legacy buffer guard, public peer hint, tamper/replay and key clearing: PASS");
 }
 int main(void){

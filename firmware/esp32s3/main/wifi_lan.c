@@ -4,6 +4,13 @@
 #include "relay.h"
 #include "crypto_mbedtls.h"
 #include "sdkconfig.h"
+#if CONFIG_SUMMERLINK_ENABLE_ENCRYPTED_RELAY
+#if CONFIG_ESP_MAIN_TASK_STACK_SIZE < 8192
+#error "Encrypted relay engineering profile requires at least 8192 bytes main-task stack allowance"
+#endif
+#include "remote.h"
+#include "crypto_gcm_mbedtls.h"
+#endif
 
 #if CONFIG_SUMMERLINK_ENABLE_LAN
 #include <errno.h>
@@ -27,7 +34,11 @@ static const char *TAG="summerlink_lan";
 static struct {
     EventGroupHandle_t events;
     sl_lan router;
+#if CONFIG_SUMMERLINK_ENABLE_ENCRYPTED_RELAY
+    sl_remote remote;
+#else
     sl_auth auth;
+#endif
     sl_relay relay;
     uint8_t secret[SL_AUTH_KEY],relay_secret[SL_AUTH_KEY];
     char room[17];
@@ -64,6 +75,11 @@ bool sl_wifi_init(const sl_runtime_config *cfg) {
     if(!cfg || !cfg->lan || !sl_private_ipv4(cfg->peer_ipv4) ||
        cfg->player>1 || !cfg->session || cfg->local_port<1024 || cfg->peer_port<1024)
         return false;
+#if CONFIG_SUMMERLINK_ENABLE_ENCRYPTED_RELAY
+    if(!cfg->encrypted||!cfg->relay)return false;
+#else
+    if(cfg->encrypted)return false;
+#endif
 #if CONFIG_SUMMERLINK_ENABLE_RELAY
     if(cfg->relay&&(!sl_relay_room(cfg->room)||!memcmp(cfg->secret,cfg->relay_secret,32)))return false;
 #else
@@ -141,18 +157,32 @@ bool sl_wifi_arm(sl_host *h,uint64_t now) {
     /* Wi-Fi is already active, providing the documented ESP32-S3 RNG entropy
        source. Fresh challenges bind the HMAC handshake to this runtime. */
     uint8_t challenge[SL_AUTH_NONCE];esp_fill_random(challenge,sizeof challenge);
+#if CONFIG_SUMMERLINK_ENABLE_ENCRYPTED_RELAY
+    sl_result result=sl_remote_init(&lan.remote,&sl_mbedtls_crypto,&sl_mbedtls_gcm,
+        lan.session,lan.player,lan.secret,challenge,now);
+#else
     sl_result result=sl_auth_init(&lan.auth,&sl_mbedtls_crypto,lan.session,lan.player,lan.secret,challenge,now);
+#endif
     sl_secure_clear(challenge,sizeof challenge);sl_secure_clear(lan.secret,sizeof lan.secret);
     if(result==SL_OK&&lan.relay_mode){
         esp_fill_random(challenge,sizeof challenge);
+#if CONFIG_SUMMERLINK_ENABLE_ENCRYPTED_RELAY
+        result=sl_relay_init_encrypted_private(&lan.relay,&sl_mbedtls_crypto,lan.room,lan.session,
+            lan.player,lan.relay_secret,challenge,now,local_ip,mask,peer_ip);
+#else
         result=sl_relay_init(&lan.relay,&sl_mbedtls_crypto,lan.room,lan.session,lan.player,lan.relay_secret,challenge,now);
+#endif
         sl_secure_clear(challenge,sizeof challenge);
     }
     sl_secure_clear(lan.relay_secret,sizeof lan.relay_secret);
     if(result!=SL_OK){sl_wifi_end();return false;}
     lan.bound_ip=local_ip;lan.bound_mask=mask;lan.ip_checked=now;
     lan.armed=true;
+#if CONFIG_SUMMERLINK_ENABLE_ENCRYPTED_RELAY
+    ESP_LOGI(TAG,"Waiting for authenticated encrypted regional admission");
+#else
     ESP_LOGI(TAG,"%s",lan.relay_mode?"Waiting for authenticated regional admission":"Waiting for authenticated LAN peer");
+#endif
     return true;
 }
 static bool transient_datagram_error(int e) {
@@ -165,16 +195,28 @@ static bool send_packet(const uint8_t *p,size_t n) {
     return sent==(ssize_t)n || (sent<0 && transient_datagram_error(errno));
 }
 static bool send_game_packet(uint64_t now,const uint8_t *p,size_t n){
-    if(!lan.relay_mode)return send_packet(p,n);
     uint8_t outer[SL_RELAY_MAX];size_t len=0;
+#if CONFIG_SUMMERLINK_ENABLE_ENCRYPTED_RELAY
+    return sl_relay_send_encrypted(&lan.relay,now,p,n,outer,&len)==SL_OK&&send_packet(outer,len);
+#else
+    if(!lan.relay_mode)return send_packet(p,n);
     return sl_relay_send(&lan.relay,now,p,n,outer,&len)==SL_OK&&send_packet(outer,len);
+#endif
 }
 static bool start_game(sl_host *h,uint64_t now) {
+#if CONFIG_SUMMERLINK_ENABLE_ENCRYPTED_RELAY
+    if(!lan.remote.ready || lan.game_started)return true;
+#else
     if(!lan.auth.established || lan.game_started)return true;
+#endif
     if(sl_lan_init(&lan.router,lan.session,lan.player,now)!=SL_OK ||
        sl_host_arm_game(h,lan.session,2,lan.player)!=SL_OK)return false;
     lan.game_started=true;
+#if CONFIG_SUMMERLINK_ENABLE_ENCRYPTED_RELAY
+    ESP_LOGI(TAG,"Authenticated encrypted peer confirmed; cooperative input armed");
+#else
     ESP_LOGI(TAG,"Authenticated LAN peer confirmed; cooperative input armed");
+#endif
     return true;
 }
 /* Recheck every DHCP IP notification and periodically if no event arrived.
@@ -196,9 +238,17 @@ static bool binding_current(uint64_t now) {
 }
 bool sl_wifi_pump(sl_host *h,uint64_t now) {
     if(!lan.armed || sl_wifi_status_at(now)!=SL_WIFI_READY || !binding_current(now) ||
+#if CONFIG_SUMMERLINK_ENABLE_ENCRYPTED_RELAY
+       sl_remote_expired(&lan.remote,now,60000,5000))return false;
+#else
        sl_auth_expired(&lan.auth,now,60000,5000))return false;
+#endif
     if(lan.game_started && sl_lan_expired(&lan.router,now,15000))return false;
+#if CONFIG_SUMMERLINK_ENABLE_ENCRYPTED_RELAY
+    uint8_t wire[SL_RELAY_MAX+1],inner[SL_REMOTE_MAX],input[SL_UDP_MAX];size_t n;
+#else
     uint8_t wire[SL_RELAY_MAX+1],inner[SL_AUTH_MAX],input[SL_UDP_MAX];size_t n;
+#endif
     if(lan.relay_mode){
         sl_result tick=sl_relay_tick(&lan.relay,now,wire,&n);
         if(tick==SL_OK){if(!send_packet(wire,n))return false;}
@@ -215,13 +265,23 @@ bool sl_wifi_pump(sl_host *h,uint64_t now) {
         if(got==0)continue;
         const uint8_t *game=wire;size_t game_len=(size_t)got;
         if(lan.relay_mode){
+#if CONFIG_SUMMERLINK_ENABLE_ENCRYPTED_RELAY
+            sl_result outer=sl_relay_receive_encrypted(&lan.relay,now,wire,(size_t)got,inner,&game_len);
+#else
             sl_result outer=sl_relay_receive(&lan.relay,now,wire,(size_t)got,inner,&game_len);
+#endif
             if(lan.relay.phase==SL_RELAY_FAILED)return false;
             if(outer!=SL_OK)continue;
             game=inner;
+#if CONFIG_SUMMERLINK_ENABLE_ENCRYPTED_RELAY
+        }else return false; /* encrypted-only profile never falls back */
+        sl_result r=sl_remote_receive(&lan.remote,now,game,game_len,input,&n);
+        if(lan.remote.failed)return false;
+#else
         }else if(got>SL_AUTH_MAX)continue;
         sl_result r=sl_auth_receive(&lan.auth,now,game,game_len,input,&n);
         if(lan.auth.failed)return false;
+#endif
         if(!start_game(h,now))return false;
         if(r==SL_OK) {
             if(!lan.game_started)return false;
@@ -232,14 +292,22 @@ bool sl_wifi_pump(sl_host *h,uint64_t now) {
     /* Proof/hello responses take precedence over data. Lost control packets
        are retried through fresh periodic HELLOs, not by accepting old data. */
     if(lan.relay_mode&&lan.relay.phase!=SL_RELAY_READY)return true;
+#if CONFIG_SUMMERLINK_ENABLE_ENCRYPTED_RELAY
+    sl_result r=sl_remote_control(&lan.remote,now,wire,&n);
+#else
     sl_result r=sl_auth_control(&lan.auth,now,wire,&n);
+#endif
     if(r==SL_OK) {if(!send_game_packet(now,wire,n))return false;}
     else if(r!=SL_WAIT)return false;
     if(!lan.game_started)return true;
     r=sl_host_take_input(h,input,&n);
     if(r==SL_OK) {
         size_t sealed;
+#if CONFIG_SUMMERLINK_ENABLE_ENCRYPTED_RELAY
+        if(sl_remote_input(&lan.remote,now,input,n,wire,&sealed)!=SL_OK || !send_game_packet(now,wire,sealed))return false;
+#else
         if(sl_auth_input(&lan.auth,now,input,n,wire,&sealed)!=SL_OK || !send_game_packet(now,wire,sealed))return false;
+#endif
     } else if(r!=SL_WAIT)return false;
     r=sl_lan_next(&lan.router,now,100,input,&n);
     if(r==SL_OK) {
@@ -253,7 +321,12 @@ void sl_wifi_end(void) {
     /* Callback-safe state change; socket/driver shutdown happens in the owner task. */
     lan.terminated=true;
     lan.armed=false;lan.game_started=false;
-    sl_auth_clear(&lan.auth);sl_secure_clear(lan.secret,sizeof lan.secret);
+#if CONFIG_SUMMERLINK_ENABLE_ENCRYPTED_RELAY
+    sl_remote_clear(&lan.remote);
+#else
+    sl_auth_clear(&lan.auth);
+#endif
+    sl_secure_clear(lan.secret,sizeof lan.secret);
     sl_relay_clear(&lan.relay);sl_secure_clear(lan.relay_secret,sizeof lan.relay_secret);sl_secure_clear(lan.room,sizeof lan.room);
 }
 void sl_wifi_quiesce(void) {
@@ -263,7 +336,12 @@ void sl_wifi_quiesce(void) {
     if(lan.started_wifi){(void)esp_wifi_disconnect();(void)esp_wifi_stop();lan.started_wifi=false;}
     if(lan.wifi_initialized){(void)esp_wifi_deinit();lan.wifi_initialized=false;}
     sl_secure_clear(&lan.router,sizeof lan.router);
-    sl_auth_clear(&lan.auth);sl_secure_clear(lan.secret,sizeof lan.secret);
+#if CONFIG_SUMMERLINK_ENABLE_ENCRYPTED_RELAY
+    sl_remote_clear(&lan.remote);
+#else
+    sl_auth_clear(&lan.auth);
+#endif
+    sl_secure_clear(lan.secret,sizeof lan.secret);
     sl_relay_clear(&lan.relay);sl_secure_clear(lan.relay_secret,sizeof lan.relay_secret);sl_secure_clear(lan.room,sizeof lan.room);
     lan.session=0;lan.peer.s_addr=0;lan.local_port=lan.peer_port=0;
     lan.bound_ip=lan.bound_mask=0;lan.ip_checked=0;

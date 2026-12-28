@@ -16,6 +16,8 @@ Stop at the first failing gate instead of enabling more features. SummerLink has
 
 If the bridge reports `LAN interface binding changed; session stopped`, verify the original station DHCP reservation, address and subnet mask. A new address, mask or unavailable interface ends the session; do not try to resume the old session. Reboot with fresh agreed credentials only after reconciling the network configuration.
 
+The encrypted-only profile must receive RELAY_ENCRYPTED and a matched SLB2-generated stream. DIRECT or RELAY rejection is intentional. Do not switch modes to bypass a failed SLR2 handshake. The private regional listener must be on the verified directly connected private subnet; public or legacy fallback is not implemented.
+
 ## Local setup and read-only USB probe
 
 | Symptom | Check / safe action |

@@ -136,3 +136,62 @@ fn encrypted_room_isolated_protocol_and_authenticated_opaque_delivery() {
         Region::private_lan(PrivateSubnet::new("192.168.5.1:5000".parse().unwrap(), 24).unwrap());
     assert!(!private.provision_encrypted(0, ROOM, SESSION, [key(0), key(1)]));
 }
+
+#[test]
+fn encrypted_private_policy_is_distinct_and_checks_source_subnet() {
+    let subnet = PrivateSubnet::new("192.168.5.1:5000".parse().unwrap(), 24).unwrap();
+    let mut r = Region::private_encrypted(subnet);
+    assert!(!r.provision(0, ROOM, SESSION, [key(0), key(1)]));
+    assert!(r.provision_encrypted(0, ROOM, SESSION, [key(0), key(1)]));
+    assert!(r.permits_service_endpoint("192.168.5.1:5000".parse().unwrap()));
+    assert!(!r.permits_service_endpoint(endpoint(5000)));
+    let sources: [SocketAddr; 2] = [
+        "192.168.5.10:42464".parse().unwrap(),
+        "192.168.5.11:42464".parse().unwrap(),
+    ];
+    let request = |role: usize, kind: &str, rest: &str| {
+        sign(&format!("SLR2 {kind} {ROOM} {role} {rest}"), &key(role))
+    };
+    let hello = request(0, "hello", &hex(&[9; 16]));
+    for invalid in [
+        "127.0.0.1:42464",
+        "8.8.8.8:42464",
+        "192.168.6.10:42464",
+        "192.168.5.255:42464",
+        "192.168.5.1:42464",
+    ] {
+        assert!(r
+            .handle(0, invalid.parse().unwrap(), hello.as_bytes(), || Some(
+                [1; 16]
+            ))
+            .is_none());
+    }
+    for (role, source) in sources.iter().copied().enumerate() {
+        let wire = request(role, "hello", &hex(&[9; 16]));
+        assert!(r
+            .handle(0, source, wire.as_bytes(), || Some([role as u8 + 1; 16]))
+            .is_some());
+        let proof = request(role, "proof", &hex(&[role as u8 + 1; 16]));
+        assert!(r.handle(1, source, proof.as_bytes(), || None).is_some());
+    }
+    let packet = request(
+        0,
+        "data",
+        &format!("{} 0000000000000001 {}", hex(&[1; 16]), hex(&sealed(0))),
+    );
+    assert!(r
+        .handle(2, sources[1], packet.as_bytes(), || None)
+        .is_none());
+    assert_eq!(
+        r.handle(2, sources[0], packet.as_bytes(), || None)
+            .unwrap()
+            .destination,
+        sources[1]
+    );
+    assert!(r
+        .handle(2, sources[0], packet.as_bytes(), || None)
+        .is_none());
+    assert!(r
+        .handle(120000, sources[0], packet.as_bytes(), || None)
+        .is_none());
+}

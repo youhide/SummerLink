@@ -184,3 +184,35 @@ fn direct_pair_uses_complementary_addresses_and_rejects_bad_inputs() {
         assert!(!record.ends_with("START\n"));
     }
 }
+
+#[test]
+fn encrypted_role_pair_is_distinct_and_never_falls_back() {
+    let record = |mode: &str, role_id: usize, seed: u8| {
+        RoleRecord::parse(
+            &role("room", 42, "192.168.5.10:46001", role_id, key(seed)).replacen("SLB1", mode, 1),
+        )
+        .unwrap()
+    };
+    assert_eq!(
+        build_pair(record("SLB1", 0, 10), record("SLB2", 1, 50), wifi(), || {
+            None
+        })
+        .unwrap_err(),
+        PairError::RoomMismatch
+    );
+    let pair = build_pair(record("SLB2", 0, 10), record("SLB2", 1, 50), wifi(), || {
+        Some(key(90))
+    })
+    .unwrap();
+    for p in pair {
+        assert!(
+            p.starts_with("RELAY_ENCRYPTED\n")
+                && p.lines().count() == 11
+                && !p.ends_with("START\n")
+        );
+    }
+    assert!(RoleRecord::parse(
+        &role("room", 42, "127.0.0.1:46001", 0, key(10)).replacen("SLB1", "SLB2", 1)
+    )
+    .is_err());
+}

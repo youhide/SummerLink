@@ -4,12 +4,13 @@
 #include "auth.h"
 #include "relay.h"
 #include "crypto_openssl.h"
+#include "crypto_gcm_openssl.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
-static void read_fields(const char *path,sl_runtime_config *cfg,bool direct){
+static void read_fields(const char *path,sl_runtime_config *cfg,bool direct,bool encrypted){
     FILE *f=fopen(path,"rb");assert(f);
-    sl_setup setup;sl_setup_init_mode(&setup,true,!direct,0);
+    sl_setup setup;sl_setup_init_features(&setup,true,!direct,encrypted,0);
     int byte;size_t count=0;
     while((byte=fgetc(f))!=EOF){
         assert(++count<=512);
@@ -22,12 +23,45 @@ static void read_fields(const char *path,sl_runtime_config *cfg,bool direct){
     const char *start="START\n";
     while(*start){sl_setup_event e=sl_setup_feed(&setup,(uint8_t)*start++,2);assert(e==SL_SETUP_NONE||e==SL_SETUP_AUTHORIZED);}
     assert(sl_setup_take(&setup,cfg));
-    assert(cfg->lan&&cfg->relay==!direct);
+    assert(cfg->lan&&cfg->relay==!direct&&cfg->encrypted==encrypted);
     sl_setup_cancel(&setup);sl_secure_clear(&setup,sizeof setup);
 }
+static void encrypted_pair(sl_runtime_config cfg[2]){
+    sl_remote peer[2];sl_relay relay[2];
+    for(unsigned i=0;i<2;i++){
+        uint8_t nonce[16];memset(nonce,(int)i+1,sizeof nonce);
+        assert(sl_remote_init(&peer[i],&sl_test_openssl,&sl_openssl_gcm,cfg[i].session,i,cfg[i].secret,nonce,0)==SL_OK);
+        assert(sl_relay_init_encrypted_private(&relay[i],&sl_test_openssl,cfg[i].room,cfg[i].session,i,
+            cfg[i].relay_secret,nonce,0,0xc0a8050bu+i,0xffffff00u,cfg[i].peer_ipv4)==SL_OK);
+        uint8_t wire[SL_RELAY_MAX];size_t n;
+        assert(sl_relay_tick(&relay[i],0,wire,&n)==SL_OK&&!memcmp(wire,"SLR2 hello ",11));
+    }
+    uint64_t now=0;
+    for(unsigned round=0;round<40&&!(peer[0].ready&&peer[1].ready);round++,now+=50){
+        for(unsigned i=0;i<2;i++){
+            uint8_t wire[SL_REMOTE_MAX],out[SL_UDP_MAX];size_t n,len;
+            sl_result r=sl_remote_control(&peer[i],now,wire,&n);
+            if(r==SL_WAIT)continue;
+            assert(r==SL_OK);
+            r=sl_remote_receive(&peer[1-i],now,wire,n,out,&len);
+            assert((r==SL_WAIT||r==SL_STALE)&&!len);
+        }
+    }
+    for(unsigned i=0;i<2;i++){
+        assert(peer[i].ready);
+        sl_input sample={1,2,-3};uint8_t plain[SL_UDP_MAX],wire[SL_REMOTE_MAX],out[SL_UDP_MAX];
+        size_t n=sl_encode(plain,cfg[i].session,i,0,&sample,1),len=0,sealed;
+        assert(sl_remote_input(&peer[i],now,plain,n,wire,&sealed)==SL_OK);
+        wire[sealed-1]^=1;assert(sl_remote_receive(&peer[1-i],now,wire,sealed,out,&len)==SL_BAD&&!len);
+        wire[sealed-1]^=1;assert(sl_remote_receive(&peer[1-i],now,wire,sealed,out,&len)==SL_OK&&len==n&&!memcmp(out,plain,n));
+        assert(sl_remote_receive(&peer[1-i],now,wire,sealed,out,&len)==SL_STALE&&!len);
+    }
+    for(unsigned i=0;i<2;i++){sl_remote_clear(&peer[i]);sl_relay_clear(&relay[i]);sl_secure_clear(&cfg[i],sizeof cfg[i]);}
+    puts("generated encrypted pair: firmware parser, explicit START gate, private SLR2 roles and SLE1 auth: PASS");
+}
 int main(int argc,char **argv){
-    assert(argc==3||argc==4);bool direct=argc==4;sl_runtime_config cfg[2];
-    read_fields(argv[1],&cfg[0],direct);read_fields(argv[2],&cfg[1],direct);
+    assert(argc==3||argc==4);bool encrypted=argc==4&&!strcmp(argv[3],"encrypted");bool direct=argc==4&&!encrypted;sl_runtime_config cfg[2];
+    read_fields(argv[1],&cfg[0],direct,encrypted);read_fields(argv[2],&cfg[1],direct,encrypted);
     assert(cfg[0].player==0&&cfg[1].player==1);
     assert(cfg[0].session==cfg[1].session&&cfg[0].session);
     if(direct){
@@ -39,6 +73,7 @@ int main(int argc,char **argv){
     }
     assert(!memcmp(cfg[0].secret,cfg[1].secret,32));
     if(!direct)assert(memcmp(cfg[0].relay_secret,cfg[1].relay_secret,32));
+    if(encrypted){encrypted_pair(cfg);return 0;}
     sl_auth auth[2];sl_relay relay[2];uint8_t nonce[2][16];
     for(unsigned i=0;i<2;i++){
         assert(memcmp(cfg[i].secret,cfg[i].relay_secret,32));

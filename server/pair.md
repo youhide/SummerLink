@@ -1,6 +1,6 @@
 # Paired private firmware provisioning
 
-There are two owner-local helpers: `provision-direct-pair` for serverless Direct firmware, and `provision-pair` for optional RELAY mode. Neither sends START or connects to hardware.
+There are two owner-local helpers: `provision-direct-pair` for serverless Direct firmware, and `provision-pair` for optional RELAY or RELAY_ENCRYPTED mode. Neither sends START or connects to hardware.
 
 ## Direct LAN without a server
 
@@ -21,11 +21,11 @@ The command creates a fresh shared 256-bit game HMAC key and complementary eight
 
 ## Regional relay
 
-The `provision-pair` helper turns two matching regional room credentials into two private UART input files for the optional ESP32-S3 RELAY mode. It creates a fresh 256-bit game HMAC secret shared by the pair, independently of their two regional role keys. No network, serial port, hardware, server request or cloud service is accessed by the helper.
+The `provision-pair` helper turns two matching regional room credentials into two private UART input files for the optional ESP32-S3 RELAY or encrypted-only RELAY_ENCRYPTED mode. It requires matching SLB1 or matching SLB2 records, respectively, and rejects mixing versions. It creates a fresh 256-bit game HMAC secret shared by the pair, independently of their two regional role keys. No network, serial port, hardware, server request or cloud service is accessed by the helper.
 
 ## Prepare input files
 
-Use the [private-LAN regional listener](private-lan.md) and its owner-local [room creation and join workflow](rooms.md) for the two regional role records. The helper accepts one role 0 and one role 1 record in either order, but requires exactly the same room identifier, game session and private regional address/port. It rejects duplicated roles/keys, invalid or non-private endpoints, malformed records and degenerate keys.
+For SLB1 use the [private-LAN regional listener](private-lan.md) and owner-local [room creation and join workflow](rooms.md). For SLB2 use the static owner-local records in the [encrypted private engineering path](../docs/encrypted-private-first-run.md); no encrypted broker or invitation service is available. The helper accepts one role 0 and one role 1 record in either order, but requires exactly the same room identifier, game session and private regional address/port. It rejects duplicated roles/keys, invalid or non-private endpoints, malformed records and degenerate keys.
 
 Prepare two owner-private Wi-Fi input files in advance, one for each player. Each has exactly three LF-delimited lines:
 
@@ -68,13 +68,13 @@ summerlink-directory provision-pair \
 
 For the same Wi-Fi settings, provide `wifi0.local` as both Wi-Fi input paths. The command reads only private regular files, rejects symbolic-link inputs, requires owner-private output directories, and creates new mode-0600 output files. It refuses existing files rather than replacing them. No keys, SSIDs, passwords or output contents are printed. Both streams are fully written and synced to owner-private staging files before either final filename is published. A normal failure removes anything newly published by the command. An abrupt process termination can leave a private staging file or one complete output, never a truncated published stream. Use the files only after a successful command and confirm both exist; discard an interrupted pair and create a fresh room.
 
-Each output contains exactly 11 lines in firmware prompt order: RELAY, SSID, passphrase, private regional IPv4, local port, regional port, role, game session, independent shared game key, room ID and that player's regional role key. The helper never appends START. Both cooperating N64 games still need the matching session identifier and complementary roles. The firmware independently verifies that the regional host is a different unicast address on its directly connected private subnet.
+Each output contains exactly 11 lines in firmware prompt order: RELAY (SLB1) or RELAY_ENCRYPTED (SLB2), SSID, passphrase, private regional IPv4, local port, regional port, role, game session, independent shared game key, room ID and that player's regional role key. The helper never appends START. Both cooperating N64 games still need the matching session identifier and complementary roles. The firmware independently verifies that the regional host is a different unicast address on its directly connected private subnet.
 
 Generate the pair as close as possible to testing: the broker invitation expires 60 seconds after creating the room, and the room itself expires 120 seconds after creation. Prepare Wi-Fi settings, firmware and terminal setup beforehand. If time expires or a role was already bound, create a fresh room and new output filenames rather than reusing old admission credentials. Pair generation does not renew a room or check live room state.
 
 ## Enter the fields manually
 
-Use the [local UART setup](../docs/local-setup.md) with local echo and capture disabled, after the board and power review. At the RELAY-mode selection prompt, enter the corresponding private file's fields one line at a time (or use a reviewed terminal's paced local paste facility so prompts and line boundaries are preserved). Never pass the file to a public terminal logger.
+Use the [local UART setup](../docs/local-setup.md) with local echo and capture disabled, after the board and power review. At the appropriate RELAY or RELAY_ENCRYPTED selection prompt, enter the corresponding private file's fields one line at a time (or use a reviewed terminal's paced local paste facility so prompts and line boundaries are preserved). Never pass the file to a public terminal logger.
 
 Once the firmware reaches its confirmation prompt, review the setup and manually type START when ready. This explicit action authorizes USB host and Wi-Fi initialization. The helper does not connect to a serial device or issue any command. Abort, restart and timeout still use the existing firmware behavior.
 

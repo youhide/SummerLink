@@ -1,6 +1,6 @@
 # Regional rooms and restricted relay
 
-This guide describes existing SLR1 rooms. A separate [explicit encrypted room mode](encrypted-room.md) exists for loopback engineering only; it does not change the legacy or private-LAN path.
+This guide describes existing SLR1 rooms. A separate [explicit encrypted room mode](encrypted-room.md) exists with separate loopback and explicitly private-interface engineering policies; it does not change the legacy SLR1 path.
 
 The regional node operates independently of the directory. Optional [catalog registration](discovery.md) uses the same bound socket and never blocks room traffic. It handles two authenticated room participants, discovers their observed UDP endpoints and optionally forwards bounded game datagrams. A peer can use the returned endpoint for direct communication in a future connectivity client. This is a local service milestone, **not automatic public matchmaking, NAT traversal or Internet play**.
 

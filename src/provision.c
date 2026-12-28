@@ -13,12 +13,15 @@ void sl_setup_cancel(sl_setup *s) {
     clear_line(s);sl_secure_clear(&s->config,sizeof s->config);
     s->field=SL_SETUP_ABORTED;s->skip_lf=false;
 }
-void sl_setup_init_mode(sl_setup *s,bool lan,bool relay_enabled,uint64_t now) {
+void sl_setup_init_features(sl_setup *s,bool lan,bool relay_enabled,bool encrypted_enabled,uint64_t now) {
     sl_secure_clear(s,sizeof *s);s->lan=lan;s->config.lan=lan;s->relay_enabled=lan&&relay_enabled;
+    s->encrypted_enabled=encrypted_enabled;
+    if(encrypted_enabled&&(!lan||!relay_enabled)){sl_setup_cancel(s);return;}
     s->last_time=now;s->field=lan?(s->relay_enabled?SL_SETUP_MODE:SL_SETUP_SSID):SL_SETUP_CONFIRM;
     if(UINT64_MAX-now<SETUP_LIMIT_MS)sl_setup_cancel(s);
     else s->deadline=now+SETUP_LIMIT_MS;
 }
+void sl_setup_init_mode(sl_setup *s,bool lan,bool relay_enabled,uint64_t now){sl_setup_init_features(s,lan,relay_enabled,false,now);}
 void sl_setup_init(sl_setup *s,bool lan,uint64_t now){sl_setup_init_mode(s,lan,false,now);}
 sl_setup_event sl_setup_tick(sl_setup *s,uint64_t now) {
     if(s->field==SL_SETUP_ABORTED)return SL_SETUP_ABORT;
@@ -113,8 +116,12 @@ static sl_setup_event finish(sl_setup *s,uint64_t now) {
     bool ok=false;sl_setup_field next=s->field;
     switch(s->field) {
     case SL_SETUP_MODE:
-        if(s->used==6&&!memcmp(s->line,"DIRECT",6)){s->config.relay=false;ok=true;}
-        if(s->used==5&&!memcmp(s->line,"RELAY",5)){s->config.relay=true;ok=true;}
+        if(s->encrypted_enabled){
+            if(s->used==15&&!memcmp(s->line,"RELAY_ENCRYPTED",15)){s->config.relay=true;s->config.encrypted=true;ok=true;}
+        }else{
+            if(s->used==6&&!memcmp(s->line,"DIRECT",6)){s->config.relay=false;ok=true;}
+            if(s->used==5&&!memcmp(s->line,"RELAY",5)){s->config.relay=true;ok=true;}
+        }
         next=SL_SETUP_SSID;break;
     case SL_SETUP_SSID:
         if(s->used>=1 && s->used<=32) {
@@ -159,8 +166,8 @@ static sl_setup_event finish(sl_setup *s,uint64_t now) {
             sl_setup_cancel(s);return SL_SETUP_ABORT;
         }
         if(s->used==7&&!memcmp(s->line,"RESTART",7)) {
-            bool lan=s->lan,relay_enabled=s->relay_enabled;
-            sl_setup_init_mode(s,lan,relay_enabled,now);return SL_SETUP_RESTART;
+            bool lan=s->lan,relay_enabled=s->relay_enabled,encrypted_enabled=s->encrypted_enabled;
+            sl_setup_init_features(s,lan,relay_enabled,encrypted_enabled,now);return SL_SETUP_RESTART;
         }
         break;
     default:return SL_SETUP_NONE;

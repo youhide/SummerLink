@@ -26,4 +26,13 @@ config SUMMERLINK_ENABLE_RELAY
         be on the directly connected private subnet. This mode is not yet
         validated with a physical console or network-enabled server.
         Regional role key and game key are distinct RAM-only UART inputs.
+config SUMMERLINK_ENABLE_ENCRYPTED_RELAY
+    bool "Enable encrypted-only regional private-LAN engineering mode"
+    depends on SUMMERLINK_ENABLE_RELAY
+    default n
+    help
+        Requires explicit RELAY_ENCRYPTED runtime selection and local START.
+        No legacy transport fallback is permitted in this profile. The SLR2
+        regional endpoint must be on the verified directly connected private
+        subnet. No public service, physical approval or Internet enablement.
 endmenu

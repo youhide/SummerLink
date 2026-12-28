@@ -113,6 +113,7 @@ struct Room {
 pub struct Region {
     rooms: BTreeMap<String, Room>,
     private: Option<crate::private_lan::PrivateSubnet>,
+    private_encrypted: bool,
     ingress: Budget,
 }
 #[derive(Debug, PartialEq, Eq)]
@@ -196,6 +197,14 @@ impl Region {
             ..Self::default()
         }
     }
+    /// Separate, static encrypted-only private interface policy.
+    pub fn private_encrypted(subnet: crate::private_lan::PrivateSubnet) -> Self {
+        Self {
+            private: Some(subnet),
+            private_encrypted: true,
+            ..Self::default()
+        }
+    }
     pub fn permits_service_endpoint(&self, endpoint: SocketAddr) -> bool {
         match self.private {
             Some(subnet) => endpoint == subnet.bind(),
@@ -206,9 +215,12 @@ impl Region {
         self.rooms.retain(|_, room| now < room.expires);
     }
     pub fn provision(&mut self, now: u64, id: &str, session: u64, keys: [Key; 2]) -> bool {
+        if self.private_encrypted {
+            return false;
+        }
         self.provision_mode(now, id, session, keys, RoomMode::Lan)
     }
-    /// Experimental encrypted rooms remain loopback only, not private LAN or broker.
+    /// Encrypted rooms require explicit loopback or encrypted-only private policy.
     pub fn provision_encrypted(
         &mut self,
         now: u64,
@@ -216,7 +228,7 @@ impl Region {
         session: u64,
         keys: [Key; 2],
     ) -> bool {
-        if self.private.is_some() {
+        if self.private.is_some() && !self.private_encrypted {
             return false;
         }
         self.provision_mode(now, id, session, keys, RoomMode::Encrypted)

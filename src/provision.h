@@ -4,7 +4,7 @@
 
 /* RAM-only runtime configuration. No credential is a build setting. */
 typedef struct {
-    bool lan,relay;
+    bool lan,relay,encrypted;
     char ssid[33],password[64];
     uint32_t peer_ipv4; /* Host-order numeric IPv4 address. */
     uint16_t local_port,peer_port;
@@ -28,11 +28,13 @@ typedef struct {
     uint64_t deadline,last_time;
     uint8_t line[65];
     size_t used;
-    bool invalid,skip_lf,lan,relay_enabled;
+    bool invalid,skip_lf,lan,relay_enabled,encrypted_enabled;
 } sl_setup;
 void sl_secure_clear(void *,size_t);
 void sl_setup_init(sl_setup *,bool lan,uint64_t now_ms);
 void sl_setup_init_mode(sl_setup *,bool lan,bool relay_enabled,uint64_t now_ms);
+/* Encrypted-only build refuses all legacy transport selections. */
+void sl_setup_init_features(sl_setup *,bool lan,bool relay_enabled,bool encrypted_enabled,uint64_t now_ms);
 sl_setup_event sl_setup_feed(sl_setup *,uint8_t byte,uint64_t now_ms);
 sl_setup_event sl_setup_tick(sl_setup *,uint64_t now_ms);
 bool sl_setup_take(sl_setup *,sl_runtime_config *);

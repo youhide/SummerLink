@@ -15,6 +15,7 @@ typedef struct {
     unsigned player;
     sl_relay_phase phase;
     bool encrypted;
+    uint32_t private_local,private_mask,private_region;
 } sl_relay;
 bool sl_relay_room(const char *room);
 sl_result sl_relay_init(sl_relay *,const sl_crypto *,const char *room,uint64_t session,unsigned player,
@@ -22,6 +23,11 @@ sl_result sl_relay_init(sl_relay *,const sl_crypto *,const char *room,uint64_t s
 /* Encrypted mode is loopback engineering only until network/firmware review. */
 sl_result sl_relay_init_encrypted(sl_relay *,const sl_crypto *,const char *room,uint64_t session,unsigned player,
                         const uint8_t key[SL_AUTH_KEY],const uint8_t nonce[SL_AUTH_NONCE],uint64_t now);
+/* Private encrypted clients require an already verified exact local binding.
+ * All addresses/masks are host-order and a different private peer is required. */
+sl_result sl_relay_init_encrypted_private(sl_relay *,const sl_crypto *,const char *room,uint64_t session,unsigned player,
+                        const uint8_t key[SL_AUTH_KEY],const uint8_t nonce[SL_AUTH_NONCE],uint64_t now,
+                        uint32_t local,uint32_t mask,uint32_t regional);
 void sl_relay_clear(sl_relay *);
 sl_result sl_relay_tick(sl_relay *,uint64_t now,uint8_t out[SL_RELAY_MAX],size_t *len);
 sl_result sl_relay_send(sl_relay *,uint64_t now,const uint8_t *inner,size_t inner_len,uint8_t out[SL_RELAY_MAX],size_t *len);

@@ -45,7 +45,7 @@ Start with offline validation and the disabled firmware build. The read-only pro
 | Regional rooms and relay | Local Rust room creation and one-time invitations, authenticated admission, discovery and restricted SLN3 forwarding tested over UDP |
 | Regional host adapter | Linux Rust and portable C SLR1 clients interoperate with existing C SLN3 peers |
 | Optional regional firmware mode | Official ESP-IDF cross-build, private-LAN listener and owner-local paired UART provisioning; physical execution pending |
-| Encrypted remote game datagrams | AES-GCM/HKDF codec and explicit SLR2 loopback regional rooms; Linux peers converge through authenticated Rust relay using both Rust adapters and direct portable C SLR2 clients; no encrypted firmware mode or external listener |
+| Encrypted remote game datagrams | AES-GCM/HKDF codec, Linux SLR2 interoperability, explicit private-interface SLR2 policy and encrypted-only official ESP-IDF cross-build; physical/private-NIC execution pending; no public listener |
 | Internet matchmaking, public NAT traversal, RetroAchievements, cloud saves | Planned |
 
 ## Developer setup
@@ -68,7 +68,8 @@ sh scripts/preflight.sh
 - [Paired private UART configuration](server/pair.md)
 - [Authenticated LAN sessions and replay protection](docs/authentication.md)
 - [Encrypted remote datagram foundation](docs/remote-encryption.md)
-- [Encrypted local regional rooms](server/encrypted-room.md)
+- [Encrypted regional rooms](server/encrypted-room.md)
+- [Encrypted private-LAN engineering first run](docs/encrypted-private-first-run.md)
 - [Board and USB host power review](docs/hardware.md)
 - [Cooperative game integration and original N64 demo](docs/cooperative-game.md)
 - [Delayed input pacing and cartridge I/O](docs/game-pacing.md)
