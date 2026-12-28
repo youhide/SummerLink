@@ -57,10 +57,9 @@ fn config(path: &Path, local: SocketAddr, peer: SocketAddr, role: usize) {
         ),
     );
 }
-#[test]
-fn encrypted_reference_peers_converge_through_local_regional_process() {
+fn run_encrypted_peers(native: bool) {
     let dir = std::env::temp_dir().join(format!(
-        "summerlink-encrypted-region-{}",
+        "summerlink-encrypted-region-{}-{native}",
         std::process::id()
     ));
     DirBuilder::new().mode(0o700).create(&dir).unwrap();
@@ -225,7 +224,16 @@ fn encrypted_reference_peers_converge_through_local_regional_process() {
                 hex(&key(role))
             ),
         );
-        config(&cfg[role], endpoints[3 + role], endpoints[1 + role], role);
+        config(
+            &cfg[role],
+            endpoints[3 + role],
+            if native {
+                proxy_addr[role]
+            } else {
+                endpoints[1 + role]
+            },
+            role,
+        );
         let local = endpoints[1 + role].to_string();
         let game = endpoints[3 + role].to_string();
         assert!(!Command::new(bin)
@@ -253,22 +261,24 @@ fn encrypted_reference_peers_converge_through_local_regional_process() {
             .unwrap()
             .status
             .success());
-        adapters.push(Proc(
-            Command::new(bin)
-                .arg("relay-peer-encrypted")
-                .arg(&credential[role])
-                .args([&local, &game])
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .spawn()
-                .unwrap(),
-        ));
+        if !native {
+            adapters.push(Proc(
+                Command::new(bin)
+                    .arg("relay-peer-encrypted")
+                    .arg(&credential[role])
+                    .args([&local, &game])
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .spawn()
+                    .unwrap(),
+            ));
+        }
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let peer = scratch.0.join("reference-peer");
-    assert!(Command::new("cc")
-        .current_dir(root)
-        .args([
+    let compile = |out: &Path, mbed: Option<(&std::ffi::OsStr, &std::ffi::OsStr)>| {
+        let mut cc = Command::new("cc");
+        cc.current_dir(root).args([
             "-std=c11",
             "-Wall",
             "-Wextra",
@@ -285,21 +295,95 @@ fn encrypted_reference_peers_converge_through_local_regional_process() {
             "src/auth.c",
             "src/lan.c",
             "src/remote.c",
+            "src/relay.c",
             "src/crypto_gcm_openssl.c",
-            "-lcrypto",
-            "-o"
-        ])
-        .arg(&peer)
-        .status()
-        .unwrap()
-        .success());
+        ]);
+        if let Some((include, lib)) = mbed {
+            cc.arg("-DSL_REFERENCE_MBEDTLS")
+                .arg("-I")
+                .arg(include)
+                .args(["src/crypto_mbedtls.c", "src/crypto_gcm_mbedtls.c"])
+                .arg(lib);
+        }
+        assert!(cc
+            .args(["-lcrypto", "-o"])
+            .arg(out)
+            .status()
+            .unwrap()
+            .success());
+    };
+    compile(&peer, None);
+    let mbed = if native {
+        match (
+            std::env::var_os("MBEDTLS_INCLUDE"),
+            std::env::var_os("MBEDTLS_LIB"),
+        ) {
+            (Some(include), Some(lib)) => {
+                let path = scratch.0.join("reference-peer-mbedtls");
+                compile(&path, Some((&include, &lib)));
+                eprintln!("native SLR2 fixture: role 0 OpenSSL, role 1 official Mbed TLS");
+                Some(path)
+            }
+            (None, None) => None,
+            _ => panic!("set both MBEDTLS_INCLUDE and MBEDTLS_LIB"),
+        }
+    } else {
+        None
+    };
+    if native {
+        let legacy = scratch.0.join("legacy-role0.local");
+        assert!(!Command::new(&peer)
+            .arg("--loopback-encrypted-relay-test")
+            .arg(&cfg[0])
+            .arg(&legacy)
+            .output()
+            .unwrap()
+            .status
+            .success());
+        assert!(!Command::new(&peer)
+            .arg("--loopback-encrypted-relay-test")
+            .arg(&cfg[0])
+            .arg(&credential[1])
+            .output()
+            .unwrap()
+            .status
+            .success());
+        let same = scratch.0.join("same-key.local");
+        let game: [u8; 32] = std::array::from_fn(|i| (i + 1) as u8);
+        private(
+            &same,
+            &format!(
+                "SLB2 credentials {ROOM} {SESSION} {} 0 {}\n",
+                proxy_addr[0],
+                hex(&game)
+            ),
+        );
+        assert!(!Command::new(&peer)
+            .arg("--loopback-encrypted-relay-test")
+            .arg(&cfg[0])
+            .arg(&same)
+            .output()
+            .unwrap()
+            .status
+            .success());
+    }
     let games: Vec<_> = cfg
         .iter()
-        .map(|path| {
-            Command::new(&peer)
-                .arg("--loopback-encrypted-test")
-                .arg(path)
-                .stdout(Stdio::piped())
+        .enumerate()
+        .map(|(role, path)| {
+            let mut game = Command::new(if role == 1 {
+                mbed.as_ref().unwrap_or(&peer)
+            } else {
+                &peer
+            });
+            if native {
+                game.arg("--loopback-encrypted-relay-test")
+                    .arg(path)
+                    .arg(&credential[role]);
+            } else {
+                game.arg("--loopback-encrypted-test").arg(path);
+            }
+            game.stdout(Stdio::piped())
                 .stderr(Stdio::piped())
                 .spawn()
                 .unwrap()
@@ -324,4 +408,13 @@ fn encrypted_reference_peers_converge_through_local_regional_process() {
         );
     }
     drop(adapters);
+}
+
+#[test]
+fn encrypted_reference_peers_converge_through_local_regional_process() {
+    run_encrypted_peers(false);
+}
+#[test]
+fn native_c_encrypted_peers_converge_through_rust_regional_process() {
+    run_encrypted_peers(true);
 }

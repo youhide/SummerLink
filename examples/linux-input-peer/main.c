@@ -7,7 +7,12 @@
 #include "pacing.h"
 #include "provision.h"
 #include "remote.h"
+#include "relay.h"
 #include "crypto_gcm_openssl.h"
+#ifdef SL_REFERENCE_MBEDTLS
+#include "crypto_mbedtls.h"
+#include "crypto_gcm_mbedtls.h"
+#endif
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -68,20 +73,26 @@ static bool fromhex(const char *s,uint8_t *p,size_t n){
     }
     return true;
 }
-static bool read_config(const char *path,config *c){
+static bool read_private_bytes(const char *path,char *buf,size_t capacity,size_t *used){
     int fd=open(path,O_RDONLY|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK);
     if(fd<0)return false;
-    char buf[256]={0};struct stat st;size_t used=0;bool ok=false;
+    struct stat st;bool ok=false;*used=0;
     if(fstat(fd,&st)!=0||!S_ISREG(st.st_mode)||st.st_uid!=geteuid()||(st.st_mode&077)||
-       st.st_size<=0||st.st_size>=(off_t)sizeof buf)goto done;
-    while(used<sizeof buf){
-        ssize_t n=read(fd,buf+used,sizeof buf-used);
+       st.st_size<=0||st.st_size>=(off_t)capacity)goto done;
+    while(*used<capacity){
+        ssize_t n=read(fd,buf+*used,capacity-*used);
         if(n<0&&errno==EINTR)continue;
         if(n<0)goto done;
         if(!n)break;
-        used+=(size_t)n;
+        *used+=(size_t)n;
     }
-    if(used!=(size_t)st.st_size||used>=sizeof buf||buf[used-1]!='\n'||memchr(buf,0,used))goto done;
+    ok=*used==(size_t)st.st_size&&*used<capacity&&buf[*used-1]=='\n'&&!memchr(buf,0,*used);
+done:
+    close(fd);return ok;
+}
+static bool read_config(const char *path,config *c){
+    char buf[256]={0};size_t used=0;bool ok=false;
+    if(!read_private_bytes(path,buf,sizeof buf,&used))goto done;
     char *field[7];size_t pos=0;
     for(unsigned i=0;i<7;i++){
         field[i]=buf+pos;char *end=memchr(buf+pos,'\n',used-pos);
@@ -98,7 +109,35 @@ static bool read_config(const char *path,config *c){
     bool varied=false;for(unsigned i=1;i<sizeof c->key;i++)if(c->key[i]!=c->key[0])varied=true;
     ok=c->session&&varied;
 done:
-    close(fd);sl_secure_clear(buf,sizeof buf);if(!ok)sl_secure_clear(c,sizeof *c);return ok;
+    sl_secure_clear(buf,sizeof buf);if(!ok)sl_secure_clear(c,sizeof *c);return ok;
+}
+/* SLB2 role material is distinct from the game key and may only name
+   the exact connected loopback regional fixture endpoint. */
+static bool read_role(const char *path,const config *c,sl_relay *relay,const sl_crypto *provider){
+    char buf[256]={0};size_t used=0;bool ok=false;uint8_t role_key[32]={0},challenge[16]={0};
+    if(!read_private_bytes(path,buf,sizeof buf,&used))goto done;
+    buf[used-1]=0;
+    char *f[7]={buf};unsigned count=1;
+    for(size_t i=0;i+1<used;i++){
+        if(buf[i]==' '){
+            if(!i||!buf[i-1]||i+2==used||count==7)goto done;
+            buf[i]=0;f[count++]=buf+i+1;
+        }else if(buf[i]<32||buf[i]>126)goto done;
+    }
+    if(count!=7||strcmp(f[0],"SLB2")||strcmp(f[1],"credentials")||
+       !sl_relay_room(f[2])||strlen(f[5])!=1||f[5][0]!=(char)('0'+c->role))goto done;
+    uint8_t sid[8];uint64_t session=0;
+    if(!fromhex(f[3],sid,sizeof sid)||!fromhex(f[6],role_key,sizeof role_key)||!memcmp(role_key,c->key,32))goto done;
+    for(unsigned i=0;i<8;i++)session=(session<<8)|sid[i];
+    char *colon=strchr(f[4],':');uint32_t addr;uint16_t prt;
+    if(!colon||session!=c->session)goto done;
+    *colon=0;
+    if(!ip(f[4],&addr)||!port(colon+1,&prt)||addr!=c->peer||addr!=0x7f000001u||prt!=c->peer_port)goto done;
+    if(RAND_bytes(challenge,sizeof challenge)!=1)goto done;
+    ok=sl_relay_init_encrypted(relay,provider,f[2],session,c->role,role_key,challenge,0)==SL_OK;
+done:
+    sl_secure_clear(role_key,sizeof role_key);sl_secure_clear(challenge,sizeof challenge);sl_secure_clear(buf,sizeof buf);
+    return ok;
 }
 /* Private mode never accepts loopback, wildcard or a peer outside the exact
    assigned station subnet. Loopback is an explicit offline test mode only. */
@@ -117,6 +156,11 @@ static bool binding(const config *c,uint32_t *mask){
 static bool transient(int e){return e==EAGAIN||e==EWOULDBLOCK||e==EINTR||e==ECONNREFUSED||e==ENOBUFS||e==EHOSTUNREACH||e==ENETUNREACH;}
 static bool send_packet(int fd,const uint8_t *wire,size_t n){
     ssize_t sent=send(fd,wire,n,0);return sent==(ssize_t)n||(sent<0&&transient(errno));
+}
+static bool send_game(int fd,sl_relay *relay,uint64_t now,const uint8_t *wire,size_t n){
+    if(!relay)return send_packet(fd,wire,n);
+    uint8_t outer[SL_RELAY_MAX];size_t len=0;
+    return sl_relay_send_encrypted(relay,now,wire,n,outer,&len)==SL_OK&&send_packet(fd,outer,len);
 }
 static sl_input sample(unsigned role,uint32_t frame){
     /* Deterministic visible motion on both original demo displays. */
@@ -139,12 +183,13 @@ static bool deliver(sl_game *game,sl_app_sender *app,sl_lan *lan,uint64_t now){
     sl_lan_sent(lan,now);return true;
 }
 int main(int argc,char **argv){
-    bool encrypted=argc==3&&!strcmp(argv[1],"--loopback-encrypted-test");
+    bool regional=argc==4&&!strcmp(argv[1],"--loopback-encrypted-relay-test");
+    bool encrypted=regional||(argc==3&&!strcmp(argv[1],"--loopback-encrypted-test"));
     bool fixture=encrypted||(argc==3&&!strcmp(argv[1],"--loopback-test"));
-    if(argc!=3||(!fixture&&strcmp(argv[1],"--private-lan"))){
-        fputs("Usage: linux-input-peer --private-lan CONFIG | --loopback-test CONFIG | --loopback-encrypted-test CONFIG\n",stderr);return 1;
+    if((argc!=3&&!regional)||(!fixture&&strcmp(argv[1],"--private-lan"))){
+        fputs("Usage: linux-input-peer --private-lan CONFIG | --loopback-test CONFIG | --loopback-encrypted-test CONFIG | --loopback-encrypted-relay-test CONFIG ROLE_FILE\n",stderr);return 1;
     }
-    config cfg={0};sl_auth auth={0};sl_remote remote={0};sl_game game={0};sl_lan lan={0};sl_pacer pace={0};sl_app_sender app={0};
+    config cfg={0};sl_auth auth={0};sl_remote remote={0};sl_relay relay={0};sl_game game={0};sl_lan lan={0};sl_pacer pace={0};sl_app_sender app={0};
     int fd=-1,code=1,x[2]={80,240},y[2]={120,120};uint32_t mask=0;
     if(!read_config(argv[2],&cfg)){fputs("Invalid private configuration\n",stderr);goto finish;}
     if(fixture){
@@ -152,6 +197,11 @@ int main(int argc,char **argv){
             fputs("Loopback test requires distinct local ports on 127.0.0.1\n",stderr);goto finish;
         }
     }else if(!binding(&cfg,&mask)){fputs("No unique reviewed private interface binding\n",stderr);goto finish;}
+    const sl_crypto *provider=&crypto;const sl_gcm *gcm=&sl_openssl_gcm;
+#ifdef SL_REFERENCE_MBEDTLS
+    if(encrypted){provider=&sl_mbedtls_crypto;gcm=&sl_mbedtls_gcm;}
+#endif
+    if(regional&&!read_role(argv[3],&cfg,&relay,provider)){fputs("Invalid encrypted role configuration\n",stderr);goto finish;}
     fd=socket(AF_INET,SOCK_DGRAM|SOCK_CLOEXEC,0);
     struct sockaddr_in from={.sin_family=AF_INET,.sin_port=htons(cfg.local_port),.sin_addr.s_addr=htonl(cfg.local)};
     struct sockaddr_in to={.sin_family=AF_INET,.sin_port=htons(cfg.peer_port),.sin_addr.s_addr=htonl(cfg.peer)};
@@ -159,7 +209,7 @@ int main(int argc,char **argv){
        fcntl(fd,F_SETFL,O_NONBLOCK)!=0){fputs("UDP binding failed\n",stderr);goto finish;}
     uint8_t nonce[SL_AUTH_NONCE];uint64_t start=micros(),last_check=0,next_send=0,next_report=0,done=0;
     if(!start||RAND_bytes(nonce,sizeof nonce)!=1||
-       (encrypted?sl_remote_init(&remote,&crypto,&sl_openssl_gcm,cfg.session,cfg.role,cfg.key,nonce,0):
+       (encrypted?sl_remote_init(&remote,provider,gcm,cfg.session,cfg.role,cfg.key,nonce,0):
         sl_auth_init(&auth,&crypto,cfg.session,cfg.role,cfg.key,nonce,0))!=SL_OK||
        sl_game_init(&game,cfg.session,cfg.role)!=SL_OK||
        sl_pacer_init(&pace,16667,2,0)!=SL_OK){sl_secure_clear(nonce,sizeof nonce);goto finish;}
@@ -176,15 +226,30 @@ int main(int argc,char **argv){
             if(!binding(&cfg,&current)||current!=mask){fputs("Private interface changed; stopped\n",stderr);goto finish;}
         }
         if(encrypted?sl_remote_expired(&remote,now,5000,5000):sl_auth_expired(&auth,now,fixture?5000:60000,5000))goto finish;
-        uint8_t wire[SL_REMOTE_MAX+1],plain[SL_UDP_MAX];size_t n=0;
-        sl_result r=encrypted?sl_remote_control(&remote,now,wire,&n):sl_auth_control(&auth,now,wire,&n);
-        if(r==SL_OK){if(!send_packet(fd,wire,n))goto finish;}
+        uint8_t wire[SL_RELAY_MAX+1],plain[SL_UDP_MAX],inner[SL_REMOTE_MAX];size_t n=0;
+        sl_result r=SL_WAIT;
+        if(regional){
+            r=sl_relay_tick(&relay,now,wire,&n);
+            if(r==SL_OK){if(!send_packet(fd,wire,n))goto finish;}
+            else if(r!=SL_WAIT)goto finish;
+        }
+        if(!regional||relay.phase==SL_RELAY_READY)
+            r=encrypted?sl_remote_control(&remote,now,wire,&n):sl_auth_control(&auth,now,wire,&n);
+        else r=SL_WAIT;
+        if(r==SL_OK){if(!send_game(fd,regional?&relay:NULL,now,wire,n))goto finish;}
         else if(r!=SL_WAIT)goto finish;
         for(unsigned i=0;i<8;i++){
             ssize_t got=recv(fd,wire,sizeof wire,0);
             if(got<0){if(transient(errno))break;goto finish;}
-            if(got==0||got>(encrypted?SL_REMOTE_MAX:SL_AUTH_MAX))continue;
-            r=encrypted?sl_remote_receive(&remote,now,wire,(size_t)got,plain,&n):sl_auth_receive(&auth,now,wire,(size_t)got,plain,&n);
+            if(got==0)continue;
+            const uint8_t *received=wire;size_t received_len=(size_t)got;
+            if(regional){
+                r=sl_relay_receive_encrypted(&relay,now,wire,(size_t)got,inner,&received_len);
+                if(relay.phase==SL_RELAY_FAILED)goto finish;
+                if(r!=SL_OK)continue;
+                received=inner;
+            }else if(got>(encrypted?SL_REMOTE_MAX:SL_AUTH_MAX))continue;
+            r=encrypted?sl_remote_receive(&remote,now,received,received_len,plain,&n):sl_auth_receive(&auth,now,received,received_len,plain,&n);
             if(encrypted?remote.failed:auth.failed)goto finish;
             if((encrypted?remote.ready:auth.established)&&!established){
                 if(sl_lan_init(&lan,cfg.session,cfg.role,now)!=SL_OK)goto finish;
@@ -207,7 +272,7 @@ int main(int argc,char **argv){
             }
             if(now>=next_send){
                 next_send=now+8;n=sl_game_inputs(&game,plain);
-                if(n){size_t sealed=0;if((encrypted?sl_remote_input(&remote,now,plain,n,wire,&sealed):sl_auth_input(&auth,now,plain,n,wire,&sealed))!=SL_OK||!send_packet(fd,wire,sealed))goto finish;}
+                if(n){size_t sealed=0;if((encrypted?sl_remote_input(&remote,now,plain,n,wire,&sealed):sl_auth_input(&auth,now,plain,n,wire,&sealed))!=SL_OK||!send_game(fd,regional?&relay:NULL,now,wire,sealed))goto finish;}
             }
             sl_input pair[2];r=sl_pacer_tick(&pace,&game,now_us,pair);
             if(r==SL_OK){
@@ -234,7 +299,7 @@ int main(int argc,char **argv){
     if(!fixture&&established)code=0;
 finish:
     if(fd>=0)close(fd);
-    sl_auth_clear(&auth);sl_remote_clear(&remote);sl_secure_clear(&cfg,sizeof cfg);sl_secure_clear(&game,sizeof game);
+    sl_auth_clear(&auth);sl_remote_clear(&remote);sl_relay_clear(&relay);sl_secure_clear(&cfg,sizeof cfg);sl_secure_clear(&game,sizeof game);
     sl_secure_clear(&lan,sizeof lan);sl_secure_clear(&app,sizeof app);
     if(code)fputs("Reference peer stopped without completing its session\n",stderr);
     return code;

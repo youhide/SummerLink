@@ -171,6 +171,7 @@ fn two_reference_peers_converge_with_and_without_udp_faults() {
                 "src/auth.c",
                 "src/lan.c",
                 "src/remote.c",
+                "src/relay.c",
                 "src/crypto_gcm_openssl.c",
                 "-lcrypto",
                 "-o"

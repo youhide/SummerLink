@@ -1,5 +1,7 @@
 # Linux reference relay adapter
 
+The [encrypted native C client](encrypted-room.md) uses separate SLR2 init/send/receive APIs and is validated directly against the Rust loopback daemon. The C legacy API and current ESP32 firmware profiles remain SLR1-only.
+
 This guide describes the existing SLR1/SLB1 client. The [explicit SLR2/SLB2 encrypted room mode](encrypted-room.md) is a separate loopback-only path with no fallback.
 
 The reference adapter connects a cooperating host game endpoint to a regional node using a private role credential created by the [room broker](rooms.md). It is an actual transport adapter, not an implementation of the game state machine.

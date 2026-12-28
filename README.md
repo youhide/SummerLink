@@ -45,7 +45,7 @@ Start with offline validation and the disabled firmware build. The read-only pro
 | Regional rooms and relay | Local Rust room creation and one-time invitations, authenticated admission, discovery and restricted SLN3 forwarding tested over UDP |
 | Regional host adapter | Linux Rust and portable C SLR1 clients interoperate with existing C SLN3 peers |
 | Optional regional firmware mode | Official ESP-IDF cross-build, private-LAN listener and owner-local paired UART provisioning; physical execution pending |
-| Encrypted remote game datagrams | AES-GCM/HKDF codec and explicit SLR2 loopback regional rooms; Linux peers converge through authenticated relay; no firmware or external listener |
+| Encrypted remote game datagrams | AES-GCM/HKDF codec and explicit SLR2 loopback regional rooms; Linux peers converge through authenticated Rust relay using both Rust adapters and direct portable C SLR2 clients; no encrypted firmware mode or external listener |
 | Internet matchmaking, public NAT traversal, RetroAchievements, cloud saves | Planned |
 
 ## Developer setup

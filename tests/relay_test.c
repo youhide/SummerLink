@@ -21,6 +21,42 @@ static void body(char *out,size_t cap,const char *kind,const char *extra){
     int n=snprintf(out,cap,"SLR1 %s room-a 0 %s%s",kind,challenge,extra);
     assert(n>0&&(size_t)n<cap);
 }
+static void encrypted(void){
+    sl_relay s;uint8_t wire[SL_RELAY_MAX],inner[SL_REMOTE_MAX],payload[SL_REMOTE_MAX]={0};
+    uint8_t legacy[SL_AUTH_MAX+1];size_t n,len;char text[SL_RELAY_MAX],encoded[SL_REMOTE_MAX*2+1];
+    memset(legacy,0x5a,sizeof legacy);
+    assert(sl_relay_init_encrypted(&s,&test_crypto,"encrypted-room01",42,0,key,nonce,0)==SL_OK);
+    assert(sl_relay_tick(&s,0,wire,&n)==SL_OK&&!memcmp(wire,"SLR2 hello ",11));
+    snprintf(text,sizeof text,"SLR1 challenge encrypted-room01 0 %s %s",nonce_hex,challenge);sign(wire,&n,text);
+    assert(sl_relay_receive_encrypted(&s,0,wire,n,inner,&len)==SL_STALE&&s.phase==SL_RELAY_HELLO);
+    snprintf(text,sizeof text,"SLR2 challenge encrypted-room01 0 %s %s",nonce_hex,challenge);sign(wire,&n,text);
+    assert(sl_relay_receive(&s,0,wire,n,legacy,&len)==SL_BAD&&!len&&legacy[SL_AUTH_MAX]==0x5a);
+    assert(sl_relay_receive_encrypted(&s,0,wire,n,inner,&len)==SL_WAIT&&s.phase==SL_RELAY_PROOF);
+    assert(sl_relay_tick(&s,0,wire,&n)==SL_OK&&!memcmp(wire,"SLR2 proof ",11));
+    snprintf(text,sizeof text,"SLR2 ack encrypted-room01 0 %s",challenge);sign(wire,&n,text);
+    assert(sl_relay_receive_encrypted(&s,0,wire,n,inner,&len)==SL_WAIT&&s.phase==SL_RELAY_PEER);
+    assert(sl_relay_tick(&s,0,wire,&n)==SL_OK&&s.query==1);
+    snprintf(text,sizeof text,"SLR2 peer-at encrypted-room01 0 %s 0000000000000001 8.8.8.8:42464",challenge);sign(wire,&n,text);
+    assert(sl_relay_receive_encrypted(&s,0,wire,n,inner,&len)==SL_STALE&&s.phase==SL_RELAY_PEER);
+    snprintf(text,sizeof text,"SLR2 peer-at encrypted-room01 0 %s 0000000000000001 127.0.0.1:42464",challenge);sign(wire,&n,text);
+    assert(sl_relay_receive_encrypted(&s,0,wire,n,inner,&len)==SL_WAIT&&s.phase==SL_RELAY_READY);
+    uint8_t plain[114]={0};memcpy(plain,"SLN3",4);plain[4]=3;plain[6]=26;plain[15]=42;plain[23]=1;
+    assert(sl_relay_send_encrypted(&s,0,plain,sizeof plain,wire,&n)==SL_BAD&&!n);
+    memcpy(payload,"SLE1",4);payload[7]=142;payload[15]=42;payload[23]=1;
+    assert(sl_relay_send(&s,0,payload,sizeof payload,wire,&n)==SL_BAD&&!n);
+    assert(sl_relay_send_encrypted(&s,0,payload,sizeof payload,wire,&n)==SL_OK&&n<=SL_RELAY_MAX);
+    payload[4]=1;
+    for(unsigned i=0;i<SL_REMOTE_MAX;i++)sprintf(encoded+2*i,"%02x",payload[i]);
+    snprintf(text,sizeof text,"SLR2 from encrypted-room01 1 %s 0000000000000002 %s",challenge,encoded);sign(wire,&n,text);
+    wire[n-1]^=1;assert(sl_relay_receive_encrypted(&s,0,wire,n,inner,&len)==SL_BAD&&!len&&!s.rx_high);
+    wire[n-1]^=1;
+    assert(sl_relay_receive(&s,0,wire,n,legacy,&len)==SL_BAD&&!len&&legacy[SL_AUTH_MAX]==0x5a);
+    assert(sl_relay_receive_encrypted(&s,0,wire,n,inner,&len)==SL_OK&&len==SL_REMOTE_MAX&&!memcmp(payload,inner,len));
+    assert(sl_relay_receive_encrypted(&s,0,wire,n,inner,&len)==SL_STALE&&!len);
+    assert(sl_relay_receive_encrypted(&s,120000,wire,n,inner,&len)==SL_BAD&&s.phase==SL_RELAY_FAILED);
+    for(unsigned i=0;i<32;i++)assert(!s.key[i]);
+    puts("SLR2 explicit mode, maximum ciphertext bounds, legacy buffer guard, public peer hint, tamper/replay and key clearing: PASS");
+}
 int main(void){
     for(unsigned i=0;i<32;i++)key[i]=(uint8_t)(i+1);
     memset(nonce,1,sizeof nonce);
@@ -65,4 +101,5 @@ int main(void){
     assert(sl_relay_init(&s,&test_crypto,"room-a",42,0,key,nonce,0)==SL_OK);
     assert(sl_relay_tick(&s,15000,wire,&n)==SL_BAD&&s.phase==SL_RELAY_FAILED);
     puts("SLR1 admission, exact opaque delivery, replay, stale ACK, forged tag, timeout, 1024 malformed signed messages and key clearing: PASS");
+    encrypted();
 }
