@@ -7,6 +7,7 @@ CRYPTO_LIBS ?= -lcrypto
 check: test sanitize
 test:
 	python3 tests/rom_patch_test.py
+	python3 tests/stadium_audit_test.py
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -Isrc src/summerlink.c tests/test.c -o $(BUILD)/test
 	$(BUILD)/test
@@ -24,6 +25,8 @@ test:
 	$(BUILD)/pacing-test
 	$(CC) $(CFLAGS) -Isrc src/summerlink.c src/session.c src/game.c src/pacing.c src/input_hook.c tests/input_hook_test.c -o $(BUILD)/input-hook-test
 	$(BUILD)/input-hook-test
+	$(CC) $(CFLAGS) -Isrc src/stadium_clock.c tests/stadium_clock_test.c -o $(BUILD)/stadium-clock-test
+	$(BUILD)/stadium-clock-test
 	$(CC) $(CFLAGS) -Isrc src/provision.c tests/provision_test.c -o $(BUILD)/provision-test
 	$(BUILD)/provision-test
 	$(CC) $(CFLAGS) -Isrc src/summerlink.c src/provision.c src/lan.c src/auth.c tests/crypto_openssl.c tests/auth_test.c $(CRYPTO_LIBS) -o $(BUILD)/auth-test
@@ -54,6 +57,8 @@ sanitize:
 	$(BUILD)/pacing-sanitize
 	$(CC) $(CFLAGS) $(SANITIZE) -Isrc src/summerlink.c src/session.c src/game.c src/pacing.c src/input_hook.c tests/input_hook_test.c -o $(BUILD)/input-hook-sanitize
 	$(BUILD)/input-hook-sanitize
+	$(CC) $(CFLAGS) $(SANITIZE) -Isrc src/stadium_clock.c tests/stadium_clock_test.c -o $(BUILD)/stadium-clock-sanitize
+	$(BUILD)/stadium-clock-sanitize
 	$(CC) $(CFLAGS) $(SANITIZE) -Isrc src/provision.c tests/provision_test.c -o $(BUILD)/provision-sanitize
 	$(BUILD)/provision-sanitize
 	$(CC) $(CFLAGS) $(SANITIZE) -Isrc src/summerlink.c src/provision.c src/lan.c src/auth.c tests/crypto_openssl.c tests/auth_test.c $(CRYPTO_LIBS) -o $(BUILD)/auth-sanitize

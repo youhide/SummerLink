@@ -14,6 +14,7 @@ MAX_CHANGED = 1024 * 1024
 MAX_EDITS = 65536
 MAX_MANIFEST = 16 * 1024 * 1024
 STADIUM_US_10_MD5 = "ed1378bc12115f71209a77844965ba50"
+STADIUM_US_12_MD5 = "6dc6820cef755fc1253d06df45c9bd2a"
 MAGIC = bytes.fromhex("80371240")
 
 
@@ -158,9 +159,14 @@ def main():
         source = read_rom(args.source)
         if args.command == "identify":
             md5 = hashlib.md5(source, usedforsecurity=False).hexdigest()
-            candidate = len(source) == 33554432 and md5 == STADIUM_US_10_MD5
+            candidate = "unrecognized"
+            if len(source) == 33554432:
+                if md5 == STADIUM_US_10_MD5:
+                    candidate = "Pokemon Stadium US v1.0 candidate"
+                elif md5 == STADIUM_US_12_MD5:
+                    candidate = "Pokemon Stadium US Rev 2 candidate"
             print(json.dumps({"size": len(source), "sha256": digest(source), "md5": md5,
-                              "target": "Pokemon Stadium US v1.0 candidate" if candidate else "unrecognized",
+                              "target": candidate,
                               "adapter_available": False}, indent=2))
         elif args.command == "plan":
             data = plan(source, read_rom(args.target))

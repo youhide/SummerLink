@@ -5,13 +5,15 @@ from a locally patched image on SummerCart64. A network bridge cannot make an
 unmodified retail game deterministic or intercept its input polling by itself.
 A game adapter is required. No retail adapter or retail ROM is shipped today.
 
-## Initial target: Pokémon Stadium (US v1.0)
+## Initial target: Pokémon Stadium (US Rev 2)
 
 Start with a two-player Free Battle using rental Pokémon, not Transfer Pak,
-Game Boy Tower, save synchronization, or other modes. This is a proposed target
-and is **not supported yet**. The public [pret project README](https://github.com/pret/pokestadium/blob/master/README.md)
-identifies the US v1.0 revision by MD5 `ed1378bc12115f71209a77844965ba50`.
-The expected canonical image is 32 MiB (33,554,432 bytes). Use only a legally
+Game Boy Tower, save synchronization, or other modes. This is a partially
+implemented target, **not a playable network adapter yet**. The public
+[Rev 2 decompilation metadata](https://github.com/team-hippodrome/pokestadium/tree/e96f63ff74f9ae4d52e1ecdb8faea8baa99b1c1d/linker_scripts/us_rev2)
+identifies the precise revision; canonical 32 MiB US Rev 2 MD5 is
+`6dc6820cef755fc1253d06df45c9bd2a`. The verified source SHA-256 is
+`a2dc9d14bae5035bda8a7ca05b9c16e61bb5a19be5e707dd6f6e1fe98ceba4ea`. The identifier also recognizes the distinct US v1.0 candidate, but never uses its offsets for Rev 2. Use only a legally
 obtained local image. Do not upload a ROM to the public repository.
 
 ```sh
@@ -84,16 +86,13 @@ Do not guess addresses from a different ROM or PC recompilation.
 | Safe integration | No unexpected save writes, no Transfer Pak, no global menu claims; exact ROM output checksum and boot verified |
 | Physical gate | Reviewed SummerCart64/bridge power, USB transport and actual N64 operation; see hardware compatibility matrix |
 
-The next input is an owner-provided canonical US v1.0 ROM, or local access to
-one. The next engineering task is to map this particular revision's controller
-and battle scheduling paths, implement an original revision-specific hook,
-and prove actual rental battles before calling it compatible.
+The exact Rev 2 source has been checked against 21 static direct calls; see [Rev 2 integration](stadium-rev2.md). The next engineering gate is to prove resident payload allocation, overlay relocation, controller-presence and battle tick/RNG lifecycle on an actual emulator. The original replacement counter payload is executable and tested independently, but no playable patched ROM has been generated.
 
 ## Offline verification
 
 `make check` runs synthetic ROM revision/offset/overwrite rejection and
 portable C controller-hook tests (normal and sanitizers). With the official
 libdragon environment activated, `PREFLIGHT_N64=1 sh scripts/preflight.sh`
-builds both original homebrew roles and independently decodes BPS in both
+cross-builds and instruction-tests the original Stadium counter payload, builds both original homebrew roles and independently decodes BPS in both
 directions, checking exact byte-for-byte reconstruction. These are original
 fixtures, not a Pokémon Stadium patch or an emulator/physical battle test.
