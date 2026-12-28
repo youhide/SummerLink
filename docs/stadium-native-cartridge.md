@@ -159,6 +159,42 @@ decisions, duplicates/conflicts and masked replacement, plus independent
 authenticated loopback decision and end exchanges under deliberate
 packet loss and pre-state mismatch.
 
+### Full six-rental match
+
+Two independently paced native peers completed an ordinary six-versus-six
+rental Free Battle. This is a stronger acceptance than the earlier raw-SI
+match because the peers' presentation timelines actually differed.
+
+| Observation | Role 0 | Role 1 |
+|---|---:|---:|
+| Confirmed menu polls | 2,956 | 2,956 |
+| Independent battle polls | 17,583 | 17,611 |
+| Decision barriers / original commit calls | 37 / 74 | 37 / 74 |
+| Turns / processing calls | 28 / 50 | 28 / 50 |
+| Semantic decision digest | 14d708c3ff3c3178 | 14d708c3ff3c3178 |
+| Native authoritative clock digest | f3c9ebdaa20b38e6 | f3c9ebdaa20b38e6 |
+| Native outcome digest | 8f0e9bb4ba830e65 | 8f0e9bb4ba830e65 |
+| Independent cosmetic RNG draws | 50 | 44 |
+| Deliberately omitted semantic datagrams | 130 | 109 |
+| Distinct KOs / replacement counts | 10; 5/4 | 10; 5/4 |
+| Initial / final HP; winner | 126/126 → 0/122; 2 | 126/126 → 0/122; 2 |
+| Native outcome/end events | 1/1 | 1/1 |
+| Input, native clock and transport errors | 0 | 0 |
+
+The actual original forced-switch path selected side 1 slot 1 with a
+one-sided role mask and an explicit PASS from side 0. Later decisions
+selected side 0 slot 5 and side 1 slot 4. The peers' displayed replacement
+times and animation draw counts diverged without changing the original
+committed choices, authoritative battle clock or final outcome. The final
+phase digests deliberately differ because they include presentation-frame
+observations, not authoritative turn state.
+
+The separate [six-rental fixture](../adapters/pokemon-stadium/native_six_smoke.c)
+is the original test driver for this acceptance, using the runtime and
+authenticated host transport of commit `8d945647ddf542ebd13039e824df2ca37eac61c0`.
+It runs only against private exact-revision images and scripted physical
+inputs, not downloaded or redistributed ROMs.
+
 ## Reproduce privately
 
 The original freestanding build uses GNU MIPS GCC 14.2.0 and binutils 2.44
