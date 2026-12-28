@@ -3,7 +3,8 @@
 #include "m64p_common.h"
 #include "m64p_plugin.h"
 #include <stddef.h>
-static unsigned frame;
+static unsigned frame,role;
+void sl_set_role(unsigned value){role=value;}
 void sl_set_frame(unsigned next){frame=next;}
 m64p_error PluginGetVersion(m64p_plugin_type *type,int *version,int *api,const char **name,int *caps){
  if(type)*type=M64PLUGIN_INPUT;
@@ -24,9 +25,9 @@ void InitiateControllers(CONTROL_INFO info){
 }
 void GetKeys(int control,BUTTONS *keys){
  keys->Value=0;
- if(control==0 && frame>=140 && frame%90<4)keys->START_BUTTON=1;
- if(control==0 && frame>=140 && frame%90>=45 && frame%90<49)keys->A_BUTTON=1;
- if(control==1 && frame>=300 && frame%120<4)keys->A_BUTTON=1;
+ if((unsigned)control==role && frame>=140 && frame%90<4)keys->START_BUTTON=1;
+ if((unsigned)control==role && frame>=140 && frame%90>=45 && frame%90<49)keys->A_BUTTON=1;
+ if((unsigned)control!=role && control<2 && frame>=300 && frame%120<4)keys->A_BUTTON=1;
 }
 void ControllerCommand(int control,unsigned char *command){(void)control;(void)command;}
 void ReadController(int control,unsigned char *command){(void)control;(void)command;}

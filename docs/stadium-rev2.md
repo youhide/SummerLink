@@ -94,7 +94,7 @@ captured. It is not part of the default preflight and does not download a ROM.
 
 ## Remaining game integration
 
-1. Debugger-enabled emulation with two virtual controllers and private save files is verified; implement explicit input substitution next. No
+1. Debugger-enabled emulation with two virtual controllers and private save files is verified; the [two-slot input diagnostic](stadium-input-diagnostic.md) verifies explicit controlled substitution. No
    audio, image or retail assets should be committed.
 2. Verify controller-presence emulation, raw input handoff before pressed/
    held calculations, and the Free Battle rental selection state.
@@ -111,4 +111,4 @@ captured. It is not part of the default preflight and does not download a ROM.
 6. Only then generate revision-locked local role images and boot-test them.
    Physical cartridge/bridge qualification remains separate and mandatory.
 
-The [inert diagnostic](stadium-controller-diagnostic.md) boots a locally modified image and preserves the observed controller behavior. No claim is made that it can complete a network battle.
+The [inert diagnostic](stadium-controller-diagnostic.md) boots a locally modified image and preserves observed controller behavior. The [input diagnostic](stadium-input-diagnostic.md) verifies both controller slots in independent emulator roles. No claim is made that either can complete a network battle.

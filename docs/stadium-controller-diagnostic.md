@@ -64,5 +64,4 @@ delay slot) and hashes only controller values/status after return, not game
 assets or RAM dumps. Both runs reach the same measured controller polling
 behavior, and the patched resident trampoline is observed executing on every
 SDK read. These are actual original and modified ROM runs; no Free Battle
-was reached and no game-state equivalence is established. The next gate is
-controlled two-player input substitution and verified game-tick scheduling.
+was reached and no game-state equivalence is established. The [controlled two-player input diagnostic](stadium-input-diagnostic.md) is verified separately. The remaining gate is game-tick scheduling.
