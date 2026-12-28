@@ -233,3 +233,30 @@ SLP2 implementation, ESP-IDF integration and validated physical SC64
 envelope are still required before the four-player hardware profile can
 be enabled. Global community matchmaking/relay deployment and independent
 security review remain separate gates.
+
+### Portable embedded client codec
+
+The source-only `src/party_secure.c` implements the SLP2 client wire
+codec independently of Rust using the existing vetted OpenSSL EVP and
+official Mbed TLS HMAC/AES-GCM interfaces. It accepts no legacy protocol,
+holds one independent fresh role transcript, clears the local C key
+material on explicit teardown, authenticates the complete record header,
+and marks only verified records in its 64-entry replay window. Socket
+binding, CSPRNG provisioning, room lifetime and progress deadlines remain
+the caller's responsibility; this is not a physical activation path.
+
+```sh
+cargo test --manifest-path server/Cargo.toml --locked --test party_secure_c_process -- --nocapture
+```
+
+With the official Mbed TLS include and libmbedcrypto paths from
+[preflight](readiness.md), the real separate-process test runs two
+OpenSSL C roles and two Mbed TLS C roles through the Rust SLP2
+coordinator. All four portable game states agree after 32 complete ticks
+while the network proxy drops, duplicates, reorders and forges
+ciphertext tags. The C client rejects replayed and invalid records without
+advancing game state. The C codec and its game consumer also cross-compile
+to ESP32-S3 object code with official Espressif GCC 14.2.0; this is not a
+linked ESP-IDF firmware, a physical network test or a device qualification.
+A separately gated ESP-IDF SLP4 mailbox/provisioning/transport profile still
+needs integration. No existing two-player firmware profile changes.
