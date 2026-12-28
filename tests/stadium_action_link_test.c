@@ -25,7 +25,22 @@ static int peer(unsigned role,unsigned p0,unsigned p1,const char *key,bool misma
     assert(link.action_dropped&&link.action_next==17);
     sl_emulator_link_close(&link);return 0;
 }
+static void malformed_regional_role(void){
+    char key_path[]="/tmp/sl-role-key-XXXXXX",role_path[]="/tmp/sl-role-XXXXXX";
+    int keyfd=mkstemp(key_path),rolefd=mkstemp(role_path);assert(keyfd>=0&&rolefd>=0);
+    assert(fchmod(keyfd,0600)==0&&fchmod(rolefd,0600)==0);
+    uint8_t key[40]={0};key[7]=1;for(unsigned i=8;i<40;i++)key[i]=(uint8_t)i;
+    assert(write(keyfd,key,sizeof key)==(ssize_t)sizeof key&&close(keyfd)==0);
+    char bad_key[65];memset(bad_key,'1',64);bad_key[1]='g';bad_key[64]=0;
+    char record[256];int n=snprintf(record,sizeof record,
+        "SLB3 credentials room-a 0000000000000001 127.0.0.1:48999 0 %s\n",bad_key);
+    assert(n>0&&write(rolefd,record,(size_t)n)==n&&close(rolefd)==0);
+    sl_emulator_link link;
+    assert(!sl_emulator_link_open_stadium_relay(&link,0,48998,48999,key_path,role_path));
+    unlink(key_path);unlink(role_path);
+}
 int main(void){
+    malformed_regional_role();
     char file[]="/tmp/sl-action-XXXXXX";int fd=mkstemp(file);assert(fd>=0&&fchmod(fd,0600)==0);
     uint8_t key[40];assert(RAND_bytes(key,sizeof key)==1&&write(fd,key,sizeof key)==(ssize_t)sizeof key&&close(fd)==0);
     unsigned p0=40000u+(unsigned)getpid()%10000u*2u,p1=p0+1;

@@ -35,6 +35,10 @@ static bool load_key(const char *path,uint8_t out[40]) {
     }
     close(fd);return good;
 }
+static bool lowercase_hex(const char *p,size_t n){
+    for(size_t i=0;i<n;i++)if(!((p[i]>='0'&&p[i]<='9')||(p[i]>='a'&&p[i]<='f')))return false;
+    return true;
+}
 static bool load_role(const char *path,unsigned role,uint64_t session,unsigned port,char room[17],uint8_t key[32]){
     int fd=open(path,O_RDONLY|O_NOFOLLOW|O_CLOEXEC);
     if(fd<0)return false;
@@ -49,8 +53,8 @@ static bool load_role(const char *path,unsigned role,uint64_t session,unsigned p
     close(fd);char tag[7],kind[16],sid[17],endpoint[32],hex[65],extra;unsigned owner;
     if(ok)ok=sscanf(line,"%6s %15s %16s %16s %31s %u %64s %c",tag,kind,room,sid,endpoint,&owner,hex,&extra)==7;
     char expected[32];snprintf(expected,sizeof expected,"127.0.0.1:%u",port);
-    if(ok)ok=!strcmp(tag,"SLB3")&&!strcmp(kind,"credentials")&&owner==role&&strlen(sid)==16&&
-        strtoull(sid,NULL,16)==session&&!strcmp(endpoint,expected)&&strlen(hex)==64;
+    if(ok)ok=!strcmp(tag,"SLB3")&&!strcmp(kind,"credentials")&&owner==role&&strlen(sid)==16&&lowercase_hex(sid,16)&&
+        strtoull(sid,NULL,16)==session&&!strcmp(endpoint,expected)&&strlen(hex)==64&&lowercase_hex(hex,64);
     for(unsigned i=0;ok&&i<32;i++){
         unsigned value;
         if(sscanf(hex+2*i,"%2x",&value)!=1){ok=false;break;}key[i]=(uint8_t)value;

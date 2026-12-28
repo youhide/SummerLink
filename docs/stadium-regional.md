@@ -120,6 +120,26 @@ datagrams across both roles; the native application acknowledgement
 count was 1,819 each, including terminal confirmation. Both returned
 normally without input, clock or transport errors.
 
+A second native acceptance completed a full six-rental battle through the
+same encrypted regional node. Both independent emulators executed all 37
+semantic decisions, 74 original commit calls, 28 turns and 50 battle
+processing calls. Ten distinct KOs and five/four replacements led from
+126/126 to 0/122 HP, winner 2. The semantic digest
+`14d708c3ff3c3178` and authoritative clock digest `f3c9ebdaa20b38e6`
+matched, despite separate local battle poll counts of 17,591 and 17,608.
+The fixture deliberately omitted 1,787 semantic datagrams; both roles
+received 2,994 native acknowledgement events, including terminal
+confirmation, and returned normally with no input, clock or transport
+errors. The two emulator logs covered 659 seconds of wall time, exceeding
+the ordinary 120-second encrypted-room lease. This validates the explicit
+Stadium lease in the local fixture, not a real console latency benchmark.
+
+The native encrypted outage fixture also stopped both roles after 32
+confirmed menu polls: poll 33 was withheld and neither role consumed an
+unconfirmed controller sample. The native role-file parser rejects
+noncanonical hexadecimal session and authentication key fields before
+creating its socket.
+
 Physical/private-NIC behavior, electrical safety, real PI/FTDI timing,
 interaction by two human players and secure public Internet deployment
 remain unverified; no source build constitutes physical qualification.
