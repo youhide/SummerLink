@@ -36,6 +36,15 @@ case "${PREFLIGHT_N64:-0}" in
         ;;
     *) printf '%s\n' 'PREFLIGHT_N64 must be 0 or 1' >&2; exit 1;;
 esac
+case "${PREFLIGHT_RETAIL:-0}" in
+    0) ;;
+    1)
+        mkdir -p "$root/build"
+        retail=$(mktemp -d "$root/build/preflight-retail.XXXXXX")
+        sh scripts/build-stadium-retail-runtime.sh "$retail/runtime"
+        ;;
+    *) printf '%s\n' 'PREFLIGHT_RETAIL must be 0 or 1' >&2; exit 1;;
+esac
 case "${PREFLIGHT_IDF:-0}" in
     0) printf '%s\n' "Portable preflight passed. Set PREFLIGHT_IDF=1 for the five official firmware builds."; exit 0;;
     1) ;;

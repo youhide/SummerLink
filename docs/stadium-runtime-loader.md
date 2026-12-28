@@ -68,3 +68,5 @@ battle only. The next step is executing the native C cartridge endpoint
 from this reserved region, testing the shared PI bus boundary, eliminating
 debugger controller/seed staging, and then reviewing physical electrical
 qualification. No consumer-ready hardware claim follows from this probe.
+
+The next [native cartridge endpoint](stadium-native-cartridge.md) executes the full original cartridge coordinator in MIPS code and completes an actual battle through virtual SC64/UDP without debugger controller or seed writes.

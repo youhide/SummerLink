@@ -108,3 +108,5 @@ fixture is scripted, not an interactive two-player client.
   physical N64/SC64/ESP32 tests remain mandatory; no release claim.
 
 The [native runtime allocation and loader](stadium-runtime-loader.md) now demonstrates real game-owned ROM DMA, reserved pool memory, cache invalidation and payload execution through a complete battle, alongside a portable game-side SC64 coordinator.
+
+The [native cartridge endpoint](stadium-native-cartridge.md) also initializes the session-derived native clock itself and exchanges confirmed controller pairs through its own cartridge protocol.

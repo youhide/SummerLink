@@ -23,7 +23,11 @@ block rom
 block ram
     lui $a1,0x803f
     j sl_loader_dma
+    .ifdef SL_RUNTIME_FULL
+    lui $a2,1
+    .else
     addiu $a2,$zero,0x100
+    .endif
 block dma
     lui $ra,%hi(sl_loader_cache_args)
     j sl_rom_dma
@@ -31,7 +35,11 @@ block dma
 block cache_args
     lui $a0,0x803f
     j sl_loader_cache
+    .ifdef SL_RUNTIME_FULL
+    lui $a1,1
+    .else
     addiu $a1,$zero,0x100
+    .endif
 block cache
     lui $ra,%hi(sl_loader_run)
     j sl_invalidate_icache

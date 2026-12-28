@@ -1,0 +1,100 @@
+#!/bin/sh
+# Private ROM + virtual SC64 only. The real PI backend is tested inactive.
+set -eu
+cd "$(dirname "$0")/.."
+: "${MUPEN_BUNDLE:?Path to official Mupen64Plus 2.6.0 Linux bundle}"
+: "${MUPEN_DEBUGGER_CORE:?Path to upstream DEBUGGER=1 core library}"
+: "${MIPS_CC:?Set pinned GNU MIPS cross compiler}"
+: "${MIPS_BINUTILS_PREFIX:?Set pinned GNU MIPS cross binutils prefix}"
+[ "$#" -eq 1 ] || { echo 'Usage: sh scripts/test-stadium-retail-runtime.sh /private/path/game.z64' >&2; exit 1; }
+rom=$(realpath "$1")
+bundle=$(realpath "$MUPEN_BUNDLE")
+debugger=$(realpath "$MUPEN_DEBUGGER_CORE")
+umask 077
+work=$(mktemp -d)
+pid0= pid1=
+cleanup(){
+    [ -z "$pid0" ] || kill "$pid0" 2>/dev/null || :
+    [ -z "$pid1" ] || kill "$pid1" 2>/dev/null || :
+    rm -rf "$work"
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+sh scripts/build-stadium-input-hook.sh "$work/input-hook"
+sh scripts/build-stadium-resident-clock.sh "$work/clock"
+sh scripts/build-stadium-runtime-probe.sh "$work/probe"
+sh scripts/build-stadium-retail-runtime.sh "$work/runtime"
+python3 - "$work" <<'PY'
+import pathlib,secrets,sys
+d=pathlib.Path(sys.argv[1])
+(d/"session.key").write_bytes(secrets.token_bytes(40))
+PY
+python3 tools/rom-adapter/stadium_retail_runtime.py "$rom" "$work/input-hook" "$work/clock" "$work/probe" "$work/runtime/full-loader" "$work/runtime" "$work/inactive.z64"
+for role in 0 1; do
+    python3 tools/rom-adapter/stadium_retail_runtime.py "$rom" "$work/input-hook" "$work/clock" "$work/probe" "$work/runtime/full-loader" "$work/runtime" "$work/role$role.z64" --mock-role "$role" --mock-session-file "$work/session.key"
+done
+"${CC:-cc}" -Wall -Wextra -Werror -fPIC -shared -I"$bundle/api" adapters/pokemon-stadium/scripted_input.c -o "$work/input.so"
+"${CC:-cc}" -Wall -Wextra -Werror -fPIC -shared -I"$bundle/api" adapters/pokemon-stadium/mock_input.c -o "$work/mock-input.so"
+"${CC:-cc}" -Wall -Wextra -Werror -Wshadow -I"$bundle/api" adapters/pokemon-stadium/retail_inactive_smoke.c \
+    -L"$debugger" -Wl,-rpath,"$debugger" -Wl,-l:libmupen64plus.so.2 -ldl -o "$work/inactive"
+"${CC:-cc}" -Wall -Wextra -Werror -Wshadow -Isrc -Itests -Iadapters/pokemon-stadium -I"$bundle/api" \
+    adapters/pokemon-stadium/native_cart_smoke.c adapters/pokemon-stadium/emulator_link.c \
+    src/stadium_clock.c src/summerlink.c src/session.c src/auth.c src/provision.c tests/crypto_openssl.c \
+    -L"$debugger" -Wl,-rpath,"$debugger" -Wl,-l:libmupen64plus.so.2 -ldl -lcrypto -o "$work/battle"
+cd "$bundle"
+mkdir "$work/inactive-config"
+SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=offscreen LIBGL_ALWAYS_SOFTWARE=1 timeout 180 \
+    "$work/inactive" "$work/inactive.z64" "$work/inactive-config" "$bundle" "$work/input.so" 0 0 > "$work/inactive.log"
+port0=${STADIUM_PORT0:-46260}
+port1=${STADIUM_PORT1:-46261}
+run_role(){
+    SL_MOCK_OUTAGE_AT="$4" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=offscreen LIBGL_ALWAYS_SOFTWARE=1 \
+        timeout 1200 "$work/battle" "$work/role$1.z64" "$work/$5-$1" "$bundle" "$work/mock-input.so" 1 "$1" "$2" "$3" "$work/session.key" > "$work/$5-$1.log"
+}
+# Each emulator boot makes fresh auth nonces. Both test pairs use only the
+# generated private diagnostic session, never a public network listener.
+for phase in battle outage; do
+    mkdir "$work/$phase-0" "$work/$phase-1"
+    cut=
+    [ "$phase" = battle ] || cut=32
+    run_role 0 "$port0" "$port1" "$cut" "$phase" & pid0=$!
+    run_role 1 "$port1" "$port0" "$cut" "$phase" & pid1=$!
+    wait "$pid0"; pid0=
+    wait "$pid1"; pid1=
+done
+python3 - "$work" <<'PY'
+import pathlib,re,sys
+d=pathlib.Path(sys.argv[1])
+inactive=(d/"inactive.log").read_text()
+assert "Inactive runtime marker 534c5254 native polls 574 physical PI calls 0" in inactive and "digest 784cb342e1c96005" in inactive
+print("Default-inactive physical runtime: 600 frames, 574 original controller polls, zero physical PI calls.")
+def get(t,p):
+    m=re.search(p,t)
+    if not m:raise SystemExit("Missing verification result")
+    return m.groups()
+def parse(role):
+    t=(d/f"battle-{role}.log").read_text()
+    result=get(t,r"Battle counts: frame (\d+) phase (\d+) turn (\d+) process (\d+) random (\d+) accuracy (\d+) AI (\d+) winner (\d+), native clock ([0-9a-f]{16}) phase digest ([0-9a-f]{16})")
+    clock=get(t,r"Deterministic clock ([0-9a-f]{16}) errors (\d+), network exchanges (\d+) attempted (\d+) drops (\d+) received (\d+) failures (\d+)")
+    native=get(t,r"Native ROM seeded (\d+), independent state comparisons (\d+)")
+    hp=get(t,r"HP initial (\d+)/(\d+) final (\d+)/(\d+) changes (\d+) KOs (\d+) returned (\d+)")
+    bus=get(t,r"Mock SC64 reads (\d+) writes (\d+) native windows (\d+) ACKs (\d+) unlock words (\d+)")
+    inputs=get(t,r"Override mode (\d+) role (\d+), wrapper (\d+) staged (\d+) consumed (\d+) errors (\d+) pointer errors (\d+) trap (\d+), digest ([0-9a-f]{16})")
+    active=get(t,r"Nonzero active battle inputs role (\d+) count (\d+)")
+    assert native[0]=="1" and int(native[1])>0 and all(int(x)>0 for x in bus[:4]) and bus[4]=="3"
+    assert int(hp[0])>0 and int(hp[1])>0 and int(hp[2])*int(hp[3])==0 and int(hp[5])>=1 and hp[6]=="1"
+    assert active[0]==str(role) and int(active[1])>0
+    assert "Team commits 2, Trainer_AddPokemon 2, battle entries 1" in t
+    assert int(result[2])>0 and int(result[7]) in (1,2)
+    assert clock[1]==clock[6]=="0" and int(clock[4])>0 and int(clock[5])>0
+    assert inputs[:2]==("1",str(role)) and inputs[2]==inputs[3]==inputs[4]==clock[2]
+    assert inputs[5:8]==("0","0","0")
+    print(f"Role {role}: {clock[2]} confirmed polls, {bus[0]} native reads, {bus[1]} native writes, {clock[4]} omitted UDP datagrams, {result[2]} turns, HP {hp[0]}/{hp[1]} -> {hp[2]}/{hp[3]}, winner {result[7]}")
+    return result,clock[0],inputs[2:],hp,native,get(t,r"Battle engine returned at sample (\d+)")
+assert parse(0)==parse(1),"Native peers diverged"
+for role in (0,1):
+    text=(d/f"outage-{role}.log").read_text()
+    assert "Native outage stopped after 32 confirmed polls; next poll withheld; actual runtime status 3" in text
+    assert f"role {role}, wrapper 33 staged 33 consumed 32 errors 0 pointer errors 0 trap 0" in text
+print("Both native peers refused poll 33 on complete network outage.")
+PY
